@@ -26,6 +26,21 @@ Kilobyte compresses your WordPress images in your browser or on your server. Vis
 * **Restore in one click:** Use **Restore** or **Restore all** from the native WordPress interface. Animated GIF, WebP, AVIF, and PNG files keep their animation.
 * **WordPress Power Tools:** Resize dimensions, regenerate thumbnails, auto-fill empty alt text, WP-CLI commands, Multisite support, and WordPress 6.9+ [Abilities API](https://developer.wordpress.org/apis/abilities-api/) for AI assistants and MCP.
 
+= Compatibility =
+
+Tested on WordPress 7.1.5 with these plugins and image features.
+
+* **WooCommerce 11.3.1** worked with product photos, variation switching, galleries, and lightboxes. The main photo in the classic variation gallery uses its original image so it can change when a shopper selects a variation.
+* **Elementor 4.4.2** Image and Basic Gallery served responsive WebP copies and kept their lightboxes working. Atomic Image and the lazy Image Carousel kept their original output.
+* **FooGallery 3.1.1** kept lazy loading and its lightbox working with original images.
+* **WordPress Image and Gallery blocks** served responsive WebP copies. The native lightbox continued to show the original.
+
+= CDN and page caching =
+
+Tested behind a local caching reverse proxy with JPEG, WebP, and AVIF. Originals and optimized copies use separate URLs. A developer can enable a separate CDN hostname when it mirrors the local uploads directory, including the optimized copies.
+
+After Restore, cached pages can still point to an optimized copy. Clear affected widget, page, and CDN caches or extend copy retention to cover how long old markup can stay cached.
+
 == Installation ==
 
 1. Install and activate **Kilobyte Image Optimizer**.
@@ -69,7 +84,7 @@ If WordPress cannot save the preview, **Optimize with site settings** may produc
 
 Original files and URLs stay in place. Supported post, attachment, and featured images use copies through `<picture>`, with original fallback.
 
-Existing `<picture>` markup and CSS backgrounds stay as they are. Kilobyte serves copies for standard WordPress attachment output when matching variants are available. Images whose sources are controlled by a gallery script, such as the main image that changes with a WooCommerce variation, can keep their original output so the gallery can update them. Elementor's standard Image and Basic Gallery can use copies. Elementor Atomic Image and lazy carousel markup keep their original responsive images. Copies use additional disk space.
+Existing `<picture>` markup and CSS backgrounds stay as they are. Kilobyte serves copies for standard WordPress attachment output when matching variants are available. Some galleries and image widgets keep their original output so they can manage the images themselves. Copies use additional disk space.
 
 = What do the savings numbers mean? =
 
@@ -77,7 +92,7 @@ They compare original main image files with optimized copies, excluding thumbnai
 
 = Does Kilobyte work with a CDN or offloaded media? =
 
-Each original and optimized copy has its own URL, including when a cache fronts your site. If your CDN has a different uploads hostname, Kilobyte leaves that output alone by default. A developer can opt in when the configured WordPress uploads URL serves the same files as the local uploads directory, including the optimized copies. Remote-only media and independent URL rewrites keep their existing output. Browser jobs can use server fallback when the file remains on your site.
+Kilobyte works with a cache in front of the site's normal URLs. A separate uploads hostname requires the developer opt-in described below. Remote-only media and independent URL rewrites keep their existing output. Browser jobs can use server fallback when the file remains on your site.
 
 = Do I need to keep the browser tab open? =
 
