@@ -99,7 +99,7 @@ For cleanup on a single-site install, use **Restore all** and keep Kilobyte acti
 
 = Can I connect an AI assistant or MCP server? =
 
-Yes. On WordPress 6.9+, connect your assistant through [Uncanny Automator MCP](https://wordpress.org/plugins/uncanny-automator/) or another integration that supports the [WordPress Abilities API](https://developer.wordpress.org/apis/abilities-api/).
+Yes. On WordPress 6.9+, connect your assistant through the official [WordPress MCP Adapter](https://wordpress.org/plugins/mcp-adapter/), [Uncanny Automator MCP](https://wordpress.org/plugins/uncanny-automator/), or any integration that supports the [WordPress Abilities API](https://developer.wordpress.org/apis/abilities-api/).
 
 Your assistant can check savings, find queued images, read or update preferences, optimize or restore individual images, and regenerate thumbnails—for example: *"Show me my image optimization stats"* or *"Optimize this image and show me the result."* Kilobyte runs compression on your WordPress server and checks the connected user's permissions. AI and MCP services may have separate accounts or usage limits.
 

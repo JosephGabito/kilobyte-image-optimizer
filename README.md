@@ -15,7 +15,7 @@ Make smaller **[WebP](https://developers.google.com/speed/webp)** and **[AVIF](h
 
 Kilobyte also ships with native **[WordPress Abilities API](https://developer.wordpress.org/apis/abilities-api/)** support *(WordPress 6.9+)*.
 
-WordPress Abilities let plugins expose specific functionality to an **[MCP](https://modelcontextprotocol.io/) server**, such as **[Uncanny Automator MCP](https://wordpress.org/plugins/uncanny-automator/)** or similar MCP plugins, so your AI assistant can automatically *inspect savings, optimize or restore images, regenerate thumbnails, and update preferences* out of the box.
+WordPress Abilities let plugins expose specific functionality to an **[MCP](https://modelcontextprotocol.io/) server**—such as the official **[WordPress MCP Adapter](https://wordpress.org/plugins/mcp-adapter/)**, **[Uncanny Automator MCP](https://wordpress.org/plugins/uncanny-automator/)**, or any MCP plugin supporting the Abilities API—so your AI assistant can automatically *inspect savings, optimize or restore images, regenerate thumbnails, and update preferences* out of the box.
 
 ## Screenshots
 
@@ -55,7 +55,7 @@ WordPress Abilities let plugins expose specific functionality to an **[MCP](http
 ## Key features
 
 - **Unlimited free image optimization:** Optimize your entire Media Library with *no account, API key, monthly quota, or per-thumbnail limits*.
-- **Agent-ready WordPress Abilities API & MCP support:** Registers seven WordPress abilities under the `kilobyte-image-optimizer` category (`kilobyte/get-stats`, `kilobyte/get-queue`, `kilobyte/get-settings`, `kilobyte/update-settings`, `kilobyte/optimize-image`, `kilobyte/restore-image`, `kilobyte/regenerate-thumbnails`) on WordPress 6.9+ / 7.x with JSON schemas, semantic annotations, and per-attachment capability checks. Works automatically with **[Uncanny Automator MCP](https://wordpress.org/plugins/uncanny-automator/)** and similar WordPress MCP plugins.
+- **Agent-ready WordPress Abilities API & MCP support:** Registers seven WordPress abilities under the `kilobyte-image-optimizer` category (`kilobyte/get-stats`, `kilobyte/get-queue`, `kilobyte/get-settings`, `kilobyte/update-settings`, `kilobyte/optimize-image`, `kilobyte/restore-image`, `kilobyte/regenerate-thumbnails`) on WordPress 6.9+ / 7.x with JSON schemas, semantic annotations, and per-attachment capability checks. Works automatically with the official **[WordPress MCP Adapter](https://wordpress.org/plugins/mcp-adapter/)**, **[Uncanny Automator MCP](https://wordpress.org/plugins/uncanny-automator/)**, and any WordPress MCP plugin that supports the Abilities API.
 - **Live quality preview & single optimize:** Compare compression *side by side* on any photo from your Media Library or computer, switch formats (WebP, AVIF, Original) and compression presets (High, Balanced, Smallest) live, and save immediately with **Optimize now** (or **Download copy** for local files).
 - **Selective optimize:** Multi-select specific Media Library photos *(paginated for large selections)* to optimize a single post, landing page, or gallery without running a full bulk job.
 - **Bulk image optimizer:** Process your entire Media Library with *resumable pagination, live ETA, reload protection, per-reason skip totals, links to unavailable entries, and one-click retry* for failed items.
