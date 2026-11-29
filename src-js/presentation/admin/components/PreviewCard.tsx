@@ -103,6 +103,7 @@ export function PreviewCard( {
 	const currentSettings = useRef( activeSettings );
 	const timerRef = useRef< number | null >( null );
 	const chooseMediaButton = useRef< HTMLButtonElement >( null );
+	const focusPickerAfterClear = useRef( false );
 	currentSettings.current = activeSettings;
 	const previewIsCurrent = preview?.serverOnly || preview?.settingsKey === previewSettingsKey( activeSettings );
 	const siteCanEncode = outputMimes.length > 0;
@@ -356,13 +357,20 @@ export function PreviewCard( {
 		}
 		cancelPreview();
 		source.current = null;
+		focusPickerAfterClear.current = true;
 		setStage( null );
 		setError( null );
 		setOptimizedDone( false );
 		setSiteRejectedPreview( false );
 		setPreview( null );
-		chooseMediaButton.current?.focus();
 	};
+
+	useEffect( () => {
+		if ( focusPickerAfterClear.current && ! preview && ! error && ! stage && ! optimizing ) {
+			focusPickerAfterClear.current = false;
+			chooseMediaButton.current?.focus();
+		}
+	}, [ preview, error, stage, optimizing ] );
 
 	useEffect( () => {
 		setPreviewFormat( settings.format );

@@ -25,16 +25,7 @@ before( async () => {
 } );
 after( async () => browser?.close() );
 
-test( 'the populated preview fits a phone and Clear returns keyboard focus to the picker', async ( t ) => {
-	const page = await context.newPage();
-	t.after( () => page.close() );
-	await page.goto( admin );
-	const root = page.locator( '#kilobyte-io-root' );
-	await root.getByRole( 'tab', { name: 'Preview' } ).focus();
-	await page.keyboard.press( 'ArrowRight' );
-	assert.equal( await page.locator( ':focus' ).innerText(), 'Selective optimize' );
-	await root.getByRole( 'tab', { name: 'Preview', exact: true } ).click();
-
+async function pickLocalPhoto( page, root ) {
 	const jpeg = await page.evaluate( () => {
 		const canvas = document.createElement( 'canvas' );
 		canvas.width = 1200;
@@ -49,6 +40,19 @@ test( 'the populated preview fits a phone and Clear returns keyboard focus to th
 	await root.locator( 'input[type=file]' ).setInputFiles( {
 		name: 'preview-audit.jpg', mimeType: 'image/jpeg', buffer: Buffer.from( jpeg, 'base64' ),
 	} );
+}
+
+test( 'the populated preview fits a phone and Clear returns keyboard focus to the picker', async ( t ) => {
+	const page = await context.newPage();
+	t.after( () => page.close() );
+	await page.goto( admin );
+	const root = page.locator( '#kilobyte-io-root' );
+	await root.getByRole( 'tab', { name: 'Preview' } ).focus();
+	await page.keyboard.press( 'ArrowRight' );
+	assert.equal( await page.locator( ':focus' ).innerText(), 'Selective optimize' );
+	await root.getByRole( 'tab', { name: 'Preview', exact: true } ).click();
+
+	await pickLocalPhoto( page, root );
 	const photos = root.locator( 'img[src^="blob:"]' );
 	await photos.nth( 1 ).waitFor();
 	assert.equal( ( await photos.nth( 0 ).boundingBox() ).y, ( await photos.nth( 1 ).boundingBox() ).y );
@@ -63,6 +67,23 @@ test( 'the populated preview fits a phone and Clear returns keyboard focus to th
 	await page.keyboard.press( 'Enter' );
 	assert.equal( await page.locator( ':focus' ).innerText(), 'Choose from library' );
 	assert.equal( await photos.count(), 0 );
+} );
+
+test( 'clearing a preview during compression puts keyboard focus on the re-enabled picker', async ( t ) => {
+	const page = await context.newPage();
+	t.after( () => page.close() );
+	await page.route( ( url ) => url.pathname.endsWith( '/build/image-worker.js' ), ( route ) => route.fulfill( {
+		contentType: 'application/javascript', body: 'self.onmessage = () => {};',
+	} ) );
+	await page.goto( admin );
+	const root = page.locator( '#kilobyte-io-root' );
+	await pickLocalPhoto( page, root );
+	await root.getByText( 'Compressing image...' ).waitFor();
+	const picker = root.getByRole( 'button', { name: 'Choose from library' } );
+	assert.equal( await picker.isDisabled(), true );
+	await root.getByRole( 'button', { name: 'Clear', exact: true } ).press( 'Enter' );
+	await page.waitForFunction( () => document.activeElement?.textContent?.trim() === 'Choose from library', undefined, { timeout: 3000 } );
+	assert.equal( await picker.isEnabled(), true );
 } );
 
 test( 'a stalled totals request surfaces a retry action', async ( t ) => {
@@ -80,6 +101,28 @@ test( 'a stalled totals request surfaces a retry action', async ( t ) => {
 	await page.unroute( stats );
 	await page.getByRole( 'button', { name: 'Reload image totals' } ).click();
 	await page.getByText( 'Transfer savings' ).waitFor();
+} );
+
+test( 'an older totals request timing out keeps the totals from a newer request visible', async ( t ) => {
+	const page = await context.newPage();
+	t.after( () => page.close() );
+	await page.clock.install();
+	let requests = 0;
+	await page.route( restRoute( 'stats' ), ( route ) => {
+		if ( ++requests > 1 ) {
+			return route.continue();
+		}
+	} );
+	const firstRequest = page.waitForRequest( ( request ) => restRoute( 'stats' )( new URL( request.url() ) ) );
+	await page.goto( admin + '#bulk' );
+	await firstRequest;
+	await page.evaluate( () => window.dispatchEvent( new Event( 'kilobyte:optimized' ) ) );
+	const savings = page.getByText( 'Transfer savings' );
+	await savings.waitFor();
+	await page.clock.fastForward( 46_000 );
+	await page.evaluate( () => new Promise( ( resolve ) => requestAnimationFrame( () => requestAnimationFrame( resolve ) ) ) );
+	assert.equal( await savings.isVisible(), true );
+	assert.equal( await page.getByRole( 'button', { name: 'Reload image totals' } ).count(), 0 );
 } );
 
 test( 'a stalled preference save keeps the edit available for retry', async ( t ) => {
