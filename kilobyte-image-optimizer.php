@@ -3,7 +3,7 @@
  * Plugin Name:       Kilobyte Image Optimizer
  * Plugin URI:        https://kilobyte.gabi.to/
  * Description:       Unlimited free WebP and AVIF image optimization that keeps original files and links intact, with WordPress Abilities for AI agents.
- * Version:           1.1.1
+ * Version:           1.2.0
  * Requires at least: 6.6
  * Requires PHP:      7.4
  * Author:            Joseph Gabito
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'KILOBYTE_IO_VERSION', '1.1.1' );
+define( 'KILOBYTE_IO_VERSION', '1.2.0' );
 define( 'KILOBYTE_IO_FILE', __FILE__ );
 define( 'KILOBYTE_IO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'KILOBYTE_IO_URL', plugin_dir_url( __FILE__ ) );

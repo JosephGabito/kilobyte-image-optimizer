@@ -6,7 +6,7 @@
 - Website: https://kilobyte.gabi.to/
 - WordPress.org Plugin: https://wordpress.org/plugins/kilobyte-image-optimizer/
 - Source Code: https://github.com/JosephGabito/kilobyte-image-optimizer
-- Version: 1.1.1 (WordPress 6.6+, PHP 7.4+, GD or Imagick)
+- Version: 1.2.0 (WordPress 6.6+, PHP 7.4+, GD or Imagick)
 
 ## Privacy & Architecture
 - Standalone web tools run 100% locally in browser Web Workers using native Canvas encoders plus lazy-loaded, self-hosted single-threaded WebAssembly codecs (UPNG, OxiPNG, libwebp, libaom AVIF).

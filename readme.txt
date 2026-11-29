@@ -4,7 +4,7 @@ Tags: compress-images, optimize-images, webp, avif
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.1
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -140,6 +140,12 @@ Source code and issue tracking live on [GitHub](https://github.com/JosephGabito/
 5. Attachment details: original file, optimization savings, and Restore original.
 
 == Changelog ==
+
+= 1.2.0 =
+
+* Fixed image switching in classic WooCommerce variation galleries, including theme overrides. Improved compatibility with cropped WordPress galleries and the native lightbox.
+* Added opt-in support for CDN hostnames that mirror local uploads. Preserved original images when an HTTP mirror could cause a broken thumbnail behind a TLS proxy.
+* Added a filter to keep retired optimized copies available for longer when pages are cached.
 
 = 1.1.1 =
 

@@ -947,7 +947,7 @@ ${ renderFooter() }
 					'@id': `${ SITE_ORIGIN }/#software`,
 					name: 'Kilobyte Image Optimizer',
 					description: homeDescription,
-					softwareVersion: '1.1.1',
+					softwareVersion: '1.2.0',
 					applicationCategory: 'MultimediaApplication',
 					operatingSystem: 'WordPress 6.6+, Web',
 					url: `${ SITE_ORIGIN }/`,
@@ -1313,7 +1313,7 @@ export function renderLlmsTxt(): string {
 - Website: ${ SITE_ORIGIN }/
 - WordPress.org Plugin: ${ WP_ORG_URL }
 - Source Code: ${ GITHUB_URL }
-- Version: 1.1.1 (WordPress 6.6+, PHP 7.4+, GD or Imagick)
+- Version: 1.2.0 (WordPress 6.6+, PHP 7.4+, GD or Imagick)
 
 ## Privacy & Architecture
 - Standalone web tools run 100% locally in browser Web Workers using native Canvas encoders plus lazy-loaded, self-hosted single-threaded WebAssembly codecs (UPNG, OxiPNG, libwebp, libaom AVIF).
