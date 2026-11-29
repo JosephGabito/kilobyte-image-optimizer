@@ -364,8 +364,40 @@ final class FrontendImageDeliveryTest extends TestCase {
 		}
 	}
 
+	public function test_a_nested_filter_failure_leaves_both_dispatchers_ready_for_the_next_call(): void {
+		$id = $this->optimized_jpeg();
+		$this->use_mirrored_uploads( 'https://media.example.net/uploads' );
+		$outer    = 'kilobyte_io_allow_external_upload_base_url';
+		$inner    = 'kilobyte_io_nested_mirror_test';
+		$allow    = static fn (): bool => apply_filters( $inner, false );
+		$boom     = static function (): void {
+			throw new \RuntimeException( 'Nested integration failed.' );
+		};
+		$priority = null;
+		$approve  = static function () use ( $inner, &$priority ): bool {
+			$priority = $GLOBALS['wp_filter'][ $inner ]->current_priority();
+			return true;
+		};
+		add_filter( $outer, $allow );
+		add_filter( $inner, $boom );
+		add_filter( $inner, $approve, 15 );
+		try {
+			$img = '<img src="' . wp_get_attachment_url( $id ) . '" class="wp-image-' . $id . '">';
+			$this->assertSame( $img, $this->deliver( $img ) );
+			$this->assertFalse( doing_filter( $inner ) );
+			$this->assertFalse( $GLOBALS['wp_filter'][ $inner ]->current_priority() );
+			remove_filter( $inner, $boom );
+			$this->assertStringContainsString( '<picture>', $this->deliver( $img ) );
+			$this->assertSame( 15, $priority );
+		} finally {
+			remove_filter( $outer, $allow );
+			remove_filter( $inner, $boom );
+			remove_filter( $inner, $approve, 15 );
+		}
+	}
+
 	private function use_mirrored_uploads( string $base ): void {
-		$rewrite = static function ( array $uploads ) use ( $base ): array {
+		$rewrite                    = static function ( array $uploads ) use ( $base ): array {
 			$uploads['baseurl'] = $base;
 			$uploads['url']     = $base . $uploads['subdir'];
 			return $uploads;
