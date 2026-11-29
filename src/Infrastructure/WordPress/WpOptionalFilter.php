@@ -19,7 +19,7 @@ final class WpOptionalFilter {
 	 * @return mixed
 	 */
 	public static function apply( string $hook, $fallback, ...$args ) {
-		global $wp_current_filter;
+		global $wp_current_filter, $wp_filter;
 		$previous = $wp_current_filter;
 		try {
 			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- Callers supply Kilobyte filter names.
@@ -28,6 +28,18 @@ final class WpOptionalFilter {
 			// Core only pops the public hook stack when a callback returns normally.
 			// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 			$wp_current_filter = $previous;
+			$dispatcher        = $wp_filter[ $hook ] ?? null;
+			if ( $dispatcher instanceof \WP_Hook && ! in_array( $hook, $previous, true ) && false !== $dispatcher->current_priority() ) {
+				// The interrupted dispatch also leaves an iteration active on the hook itself.
+				$reset = new \WP_Hook();
+				foreach ( $dispatcher->callbacks as $priority => $callbacks ) {
+					foreach ( $callbacks as $callback ) {
+						$reset->add_filter( $hook, $callback['function'], $priority, $callback['accepted_args'] );
+					}
+				}
+				// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+				$wp_filter[ $hook ] = $reset;
+			}
 			return $fallback;
 		}
 	}
