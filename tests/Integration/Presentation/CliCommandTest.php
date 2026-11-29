@@ -90,6 +90,44 @@ final class CliCommandTest extends TestCase {
 		);
 	}
 
+	public function test_a_shell_user_can_read_totals_without_a_wordpress_account(): void {
+		wp_set_current_user( 0 );
+		$this->assertContains( 'log: Total images:     0', $this->run_command( 'stats' ) );
+	}
+
+	public function test_a_subscriber_selected_by_wp_cli_cannot_read_medialibrary_totals(): void {
+		$this->sign_in_as( 'subscriber' );
+		$this->assertCommandStops( 'The selected WordPress user does not have permission to run this command.', 'stats' );
+	}
+
+	public function test_an_editor_selected_by_wp_cli_cannot_reconcile_totals_or_purge_backups(): void {
+		$this->sign_in_as( 'editor' );
+		$denied = 'The selected WordPress user does not have permission to run this command.';
+		$this->assertCommandStops( $denied, 'stats', array(), array( 'reconcile' => true ) );
+		$this->assertCommandStops( $denied, 'purge_backups' );
+	}
+
+	public function test_an_author_selected_by_wp_cli_only_optimizes_and_restores_their_own_images(): void {
+		$other = $this->upload( Images::jpeg( 640, 480, 'other.jpg' ) );
+		$administrator = get_current_user_id();
+		$this->sign_in_as( 'author' );
+		$own = $this->upload( Images::jpeg() );
+
+		$this->run_command( 'optimize' );
+		$this->assertNotEmpty( $this->delivered_copies( $own ) );
+		$this->assertSame( array(), $this->delivered_copies( $other ) );
+
+		$author = get_current_user_id();
+		wp_set_current_user( $administrator );
+		$this->assertRestOk( $this->optimize_on_server( $other ) );
+		wp_set_current_user( $author );
+		WP_CLI::reset();
+		$this->assertCommandStops( 'The selected WordPress user cannot edit this attachment.', 'restore', array( (string) $other ) );
+		$this->run_command( 'restore', array(), array( 'all' => true ) );
+		$this->assertSame( array(), $this->delivered_copies( $own ) );
+		$this->assertNotEmpty( $this->delivered_copies( $other ) );
+	}
+
 	public function test_optimize_makes_a_copy_of_every_remaining_image(): void {
 		$first  = $this->upload( Images::jpeg() );
 		$second = $this->upload( Images::jpeg( 640, 480, 'second.jpg' ) );
