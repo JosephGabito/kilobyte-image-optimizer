@@ -69,7 +69,7 @@ If WordPress cannot save the preview, **Optimize with site settings** may produc
 
 Original files and URLs stay in place. Supported post, attachment, and featured images use copies through `<picture>`, with original fallback.
 
-Existing `<picture>` markup, CSS backgrounds, changed CDN URLs, and unsupported output are left alone. Responsive images keep their original output if suitable copies are unavailable. Copies use additional disk space.
+Existing `<picture>` markup and CSS backgrounds stay as they are. Kilobyte serves copies for standard WordPress attachment output when matching variants are available. Images whose sources are controlled by a gallery script, such as the main image that changes with a WooCommerce variation, can keep their original output so the gallery can update them. Elementor's standard Image and Basic Gallery can use copies. Elementor Atomic Image and lazy carousel markup keep their original responsive images. Copies use additional disk space.
 
 = What do the savings numbers mean? =
 
@@ -77,7 +77,7 @@ They compare original main image files with optimized copies, excluding thumbnai
 
 = Does Kilobyte work with a CDN or offloaded media? =
 
-Uploads must be available locally. Changed CDN or offload URLs keep their existing output. Browser jobs can use server fallback when the file remains on your site.
+Each original and optimized copy has its own URL, including when a cache fronts your site. If your CDN has a different uploads hostname, Kilobyte leaves that output alone by default. A developer can opt in when the configured WordPress uploads URL serves the same files as the local uploads directory, including the optimized copies. Remote-only media and independent URL rewrites keep their existing output. Browser jobs can use server fallback when the file remains on your site.
 
 = Do I need to keep the browser tab open? =
 
@@ -87,7 +87,7 @@ For a queued upload, choose **Optimize now** in the Media Library. Ask your host
 
 = How does restore work with cached pages? =
 
-Restore switches new page output to verified originals. Retired copies remain for at least 24 hours; clear affected pages if your cache retains them longer.
+Restore switches new page output to verified originals. Copies retired by Restore or replaced with another optimization remain for at least 24 hours. Clear affected widget, page, and CDN caches after changing an image, or extend retention to cover how long old markup can survive across all cache layers, including stale serving windows. The retention setting applies when copies are retired. Deleting the Media Library attachment follows WordPress's normal deletion behavior.
 
 Single-site cleanup removes eligible copies in background batches after file checks pass. Inconclusive checks leave copies in place. Automatic retirement cleanup is disabled on multisite. Legacy original backups are preserved; after archiving them, `wp kilobyte purge-backups` clears their old records.
 
@@ -110,6 +110,8 @@ Source code and issue tracking live on [GitHub](https://github.com/JosephGabito/
 * **WP-CLI:** `wp kilobyte optimize` defaults to 100 images per run (`--limit` to change), plus `wp kilobyte restore`, `wp kilobyte stats` (`--reconcile` optional), and `wp kilobyte purge-backups`.
 * **WordPress Abilities:** `kilobyte/get-stats`, `kilobyte/get-queue`, `kilobyte/get-settings`, `kilobyte/update-settings`, `kilobyte/optimize-image`, `kilobyte/restore-image`, and `kilobyte/regenerate-thumbnails`. Abilities define JSON schemas and permission checks and operate on one attachment at a time.
 * **Hooks:** `kilobyte_io_settings`, `kilobyte_io_should_optimize`, `kilobyte_io_after_optimize`, `kilobyte_io_variant_filename`, and `kilobyte_io_variant_changed` (passes the attachment ID for cache integrations).
+* **Uploads on a CDN:** `kilobyte_io_allow_external_upload_base_url` receives `false` and the configured uploads URL with a trailing slash. Return `true` only for the exact public base that mirrors your local uploads. For example, `add_filter( 'kilobyte_io_allow_external_upload_base_url', static fn ( $allow, $base ) => 'https://media.example.com/wp-content/uploads/' === $base, 10, 2 );`
+* **Retired copy retention:** `kilobyte_io_retired_variant_retention` receives the default seconds and the attachment ID. The minimum is 24 hours. For example, `add_filter( 'kilobyte_io_retired_variant_retention', static fn () => 3 * DAY_IN_SECONDS );` retains newly retired copies for three days.
 * **Build from source:** Build the JavaScript and TypeScript in `src-js/` with Node.js 24.15+ (24.x). Run `npm ci` and `npm run build` in the plugin directory; compiled scripts and dependency manifests are written to `build/`.
 
 == Screenshots ==
