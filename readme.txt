@@ -4,7 +4,7 @@ Tags: compress-images, optimize-images, webp, avif
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -121,6 +121,14 @@ Source code and issue tracking live on [GitHub](https://github.com/JosephGabito/
 5. Attachment details: original file, optimization savings, and Restore original.
 
 == Changelog ==
+
+= 1.1.1 =
+
+* Improved Multisite lifecycle reliability: network activation avoids walking subsites, deactivation and uninstall clean up the invoking site first and enforce time budgets per network, and Network Admin action links appear only when network-active.
+* Improved Media Library reliability: enforced per-site upload containment on Multisite, normalized canonical paths on Windows and symlinked upload directories, staged thumbnail writes safely, and handled read-only upload folders without PHP warnings.
+* Improved frontend and admin performance: batched cold attachment metadata lookups with ReDoS-safe image parsing, cached supported library totals with coalesced shutdown invalidation, and kept WP-CLI `--limit` scans bounded.
+* Enforced WordPress user capability and per-attachment ownership checks when running WP-CLI with `--user`.
+* Improved admin screen usability on narrow or slow connections with REST timeouts, retry handling, stale-totals protection, responsive preview/stats grids, and keyboard focus management.
 
 = 1.1.0 =
 
