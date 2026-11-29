@@ -403,13 +403,22 @@ final class FrontendImageDeliveryTest extends TestCase {
 		}
 	}
 
-	public function test_a_nested_filter_failure_leaves_both_dispatchers_ready_for_the_next_call(): void {
+	/**
+	 * @dataProvider interrupted_nested_callbacks
+	 * @param bool $self_removal Whether the callback removes itself before failing.
+	 * @param int  $next_priority Priority reported by the remaining callback on retry.
+	 */
+	public function test_a_nested_filter_failure_leaves_both_dispatchers_ready_for_the_next_call( bool $self_removal, int $next_priority ): void {
 		$id = $this->optimized_jpeg();
 		$this->use_mirrored_uploads( 'https://media.example.net/uploads' );
 		$outer    = 'kilobyte_io_allow_external_upload_base_url';
 		$inner    = 'kilobyte_io_nested_mirror_test';
 		$allow    = static fn (): bool => apply_filters( $inner, false );
-		$boom     = static function (): void {
+		$boom     = null;
+		$boom     = static function () use ( $inner, $self_removal, &$boom ): void {
+			if ( $self_removal ) {
+				remove_filter( $inner, $boom );
+			}
 			throw new \RuntimeException( 'Nested integration failed.' );
 		};
 		$priority = null;
@@ -419,20 +428,32 @@ final class FrontendImageDeliveryTest extends TestCase {
 		};
 		add_filter( $outer, $allow );
 		add_filter( $inner, $boom );
-		add_filter( $inner, $approve, 15 );
+		add_filter( $inner, $approve, $next_priority );
 		try {
 			$img = '<img src="' . wp_get_attachment_url( $id ) . '" class="wp-image-' . $id . '">';
 			$this->assertSame( $img, $this->deliver( $img ) );
 			$this->assertFalse( doing_filter( $inner ) );
 			$this->assertFalse( $GLOBALS['wp_filter'][ $inner ]->current_priority() );
-			remove_filter( $inner, $boom );
+			if ( ! $self_removal ) {
+				remove_filter( $inner, $boom );
+			} else {
+				$this->assertFalse( has_filter( $inner, $boom ) );
+			}
 			$this->assertStringContainsString( '<picture>', $this->deliver( $img ) );
-			$this->assertSame( 15, $priority );
+			$this->assertSame( $next_priority, $priority );
 		} finally {
 			remove_filter( $outer, $allow );
 			remove_filter( $inner, $boom );
-			remove_filter( $inner, $approve, 15 );
+			remove_filter( $inner, $approve, $next_priority );
 		}
+	}
+
+	/** @return array<string, array{bool,int}> */
+	public function interrupted_nested_callbacks(): array {
+		return array(
+			'throwing callback remains registered' => array( false, 15 ),
+			'throwing callback removes itself'     => array( true, 5 ),
+		);
 	}
 
 	private function use_mirrored_uploads( string $base ): void {

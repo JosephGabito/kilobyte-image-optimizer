@@ -31,10 +31,10 @@ final class WpOptionalFilter {
 			$wp_current_filter = $previous;
 			foreach ( array_unique( $abandoned ) as $name ) {
 				$dispatcher = $wp_filter[ $name ] ?? null;
-				if ( ! $dispatcher instanceof \WP_Hook || false === $dispatcher->current_priority() ) {
+				if ( ! $dispatcher instanceof \WP_Hook ) {
 					continue;
 				}
-				// The interrupted dispatch also leaves an iteration active on the hook itself.
+				// An interrupted iteration can already be past its last priority after a removal.
 				$reset = new \WP_Hook();
 				foreach ( $dispatcher->callbacks as $priority => $callbacks ) {
 					foreach ( $callbacks as $callback ) {
