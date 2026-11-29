@@ -142,6 +142,44 @@ final class CliCommandTest extends TestCase {
 		$this->assertNotEmpty( $this->delivered_copies( $second ) );
 	}
 
+	public function test_an_author_with_a_limit_of_one_scans_a_page_of_other_users_images_at_once(): void {
+		$admin  = get_current_user_id();
+		$author = $this->sign_in_as( 'author' );
+		$own    = $this->upload( Images::jpeg() );
+		wp_set_current_user( $admin );
+		self::factory()->attachment->create_many( 5, array( 'post_mime_type' => 'image/jpeg' ) );
+		wp_set_current_user( $author );
+
+		$page_sizes = array();
+		$observe    = static function ( \WP_Query $query ) use ( &$page_sizes ): void {
+			if ( is_int( $query->get( 'kilobyte_io_before' ) ) ) {
+				$page_sizes[] = (int) $query->get( 'posts_per_page' );
+			}
+		};
+		add_action( 'pre_get_posts', $observe );
+		try {
+			$lines = $this->run_command( 'optimize', array(), array( 'limit' => '1' ) );
+		} finally {
+			remove_action( 'pre_get_posts', $observe );
+		}
+		$this->assertStringStartsWith( "log: #{$own} photo.jpg -> WEBP", $lines[0] );
+		$this->assertSame( array( 51 ), $page_sizes );
+	}
+
+	public function test_a_small_optimize_limit_counts_only_the_newest_eligible_images_including_unavailable_files(): void {
+		$this->upload( Images::not_an_image( 'older-missing.jpg' ) );
+		$middle = $this->upload( Images::jpeg() );
+		$newest = $this->upload( Images::not_an_image( 'newest-missing.jpg' ) );
+
+		$lines = $this->run_command( 'optimize', array(), array( 'limit' => '2' ) );
+
+		$this->assertStringStartsWith( "log: #{$newest} newest-missing.jpg.", $lines[0] );
+		$this->assertStringStartsWith( 'log: Skipped 1 unavailable files.', $lines[1] );
+		$this->assertStringStartsWith( "log: #{$middle} photo.jpg -> WEBP", $lines[2] );
+		$this->assertStringStartsWith( 'success: Processed 2 images.', $lines[3] );
+		$this->assertCount( 4, $lines );
+	}
+
 	public function test_optimize_stops_at_the_limit_and_skips_images_that_already_have_a_copy(): void {
 		$oldest  = $this->upload( Images::jpeg( 640, 480, 'oldest.jpg' ) );
 		$middle  = $this->upload( Images::jpeg( 640, 480, 'middle.jpg' ) );

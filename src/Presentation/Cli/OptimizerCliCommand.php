@@ -147,10 +147,22 @@ final class OptimizerCliCommand {
 		$before            = 0;
 
 		while ( $processed < $limit ) {
-			$batch       = $this->attachments->get_queue_page( 'optimize', $before, min( 50, $limit - $processed ), $check_permissions );
+			$batch       = $this->attachments->get_queue_page( 'optimize', $before, 50, $check_permissions );
 			$items       = is_array( $batch['items'] ) ? $batch['items'] : array();
 			$unavailable = is_array( $batch['unavailable_items'] ?? null ) ? $batch['unavailable_items'] : array();
 			$missing     = max( count( $unavailable ), (int) ( $batch['skipped_missing'] ?? 0 ) );
+			$remaining   = $limit - $processed;
+			if ( count( $items ) + $missing > $remaining ) {
+				// A wider scan must still process the newest eligible IDs regardless of availability.
+				$unlisted = $missing - count( $unavailable );
+				$ids      = array_merge( array_column( $items, 'id' ), array_column( $unavailable, 'id' ) );
+				rsort( $ids, SORT_NUMERIC );
+				$selected    = array_fill_keys( array_slice( $ids, 0, max( 0, $remaining - $unlisted ) ), true );
+				$is_selected = static fn ( array $item ): bool => isset( $selected[ $item['id'] ] );
+				$items       = array_filter( $items, $is_selected );
+				$unavailable = array_filter( $unavailable, $is_selected );
+				$missing     = min( $remaining, $unlisted + count( $unavailable ) );
+			}
 			if ( $missing > 0 ) {
 				$reason = OperationErrorMessage::to_wp_error( new OperationFailure( OperationFailure::MISSING_SOURCE ) )->get_error_message();
 				foreach ( $unavailable as $item ) {
