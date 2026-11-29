@@ -28,12 +28,12 @@ Kilobyte compresses your WordPress images in your browser or on your server. Vis
 
 = Compatibility =
 
-Tested on WordPress 7.1.5 with these plugins and image features.
+Themes and plugins that use standard WordPress attachment markup can use optimized copies. Images whose markup needs to stay intact keep their originals. Tested on WordPress 7.1.5 with these plugins and image features.
 
 * **WooCommerce 11.3.1** worked with product photos, variation switching, galleries, and lightboxes. Classic galleries keep the original when WooCommerce switches the main image in place. A variation that replaces the whole gallery can use an optimized main photo.
 * **Elementor 4.4.2** Image and Basic Gallery served responsive WebP copies and kept their lightboxes working. Atomic Image and the lazy Image Carousel kept their original output.
 * **FooGallery 3.1.1** kept lazy loading and its lightbox working with original images.
-* **WordPress Image and Gallery blocks** served responsive WebP copies. The native lightbox continued to show the original.
+* **WordPress Image blocks and uncropped Gallery blocks** served responsive WebP copies when the image markup allowed it. Cropped galleries and images with the native lightbox kept their originals.
 
 = CDN and page caching =
 
