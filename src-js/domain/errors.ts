@@ -222,6 +222,15 @@ export function toFriendlyError( err: unknown ): FriendlyError {
 		};
 	}
 
+	if ( lower.includes( 'wordpress rest request timed out' ) ) {
+		return {
+			code: 'timeout',
+			friendly: 'WordPress took too long to respond.',
+			action: 'Try again. If it keeps happening, ask your host to check your site.',
+			technical,
+		};
+	}
+
 	if ( lower.includes( 'timed out' ) || lower.includes( 'abort' ) || lower.includes( '504' ) ) {
 		return {
 			code: 'timeout',

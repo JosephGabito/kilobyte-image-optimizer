@@ -12,6 +12,7 @@ namespace Kilobyte\ImageOptimizer\Tests\Integration\Optimize;
 require_once __DIR__ . '/OptimizeTestCase.php';
 
 use Kilobyte\ImageOptimizer\Infrastructure\WordPress\WpAttachmentRepository;
+use Kilobyte\ImageOptimizer\Infrastructure\WordPress\WpLocalFilesystem;
 use Kilobyte\ImageOptimizer\Tests\Support\Images;
 
 final class SaveFailureTest extends OptimizeTestCase {
@@ -36,6 +37,29 @@ final class SaveFailureTest extends OptimizeTestCase {
 		$this->assertRestFailure( 'write_failed', 500, $this->send_browser_copy( $id, $copy ) );
 
 		$this->assertSame( $before, $this->files_next_to( $id ) );
+	}
+
+	public function test_read_only_uploads_return_a_write_error_without_php_warnings(): void {
+		$id = $this->upload( Images::jpeg( 320, 240 ) );
+		$directory = dirname( (string) get_attached_file( $id ) );
+		$before = $this->files_next_to( $id );
+		$filesystem = WpLocalFilesystem::get();
+		$permissions = octdec( $filesystem->getchmod( $directory ) );
+		if ( ! $filesystem->chmod( $directory, 0555 ) ) {
+			$this->markTestSkipped( 'The test filesystem does not allow permission changes.' );
+		}
+
+		try {
+			clearstatcache( true, $directory );
+			if ( $filesystem->is_writable( $directory ) ) {
+				$this->markTestSkipped( 'This test needs PHP to respect the directory write permissions.' );
+			}
+			$this->assertRestFailure( 'write_failed', 500, $this->optimize_on_server( $id ) );
+			$this->assertSame( $before, $this->files_next_to( $id ) );
+		} finally {
+			$filesystem->chmod( $directory, $permissions );
+			clearstatcache( true, $directory );
+		}
 	}
 
 	public function test_copies_whose_record_cannot_be_saved_are_not_served_and_are_cleaned_up_later(): void {

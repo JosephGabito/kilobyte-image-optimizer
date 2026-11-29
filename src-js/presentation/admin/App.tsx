@@ -50,6 +50,7 @@ export function App() {
 		JSON.stringify( settings ) !== JSON.stringify( savedSettings );
 	const [ stats, setStats ] = useState< LibraryStats | null >( null );
 	const [ statsError, setStatsError ] = useState< FriendlyError | null >( null );
+	const statsRequestId = useRef( 0 );
 	const [ elapsedSeconds, setElapsedSeconds ] = useState( 0 );
 	const [ support, setSupport ] = useState< BrowserSupport | null >( null );
 	const [ saving, setSaving ] = useState( false );
@@ -93,11 +94,17 @@ export function App() {
 	};
 
 	const refreshStats = async () => {
+		const requestId = ++statsRequestId.current;
 		setStatsError( null );
 		try {
-			setStats( await wpRestClient.getStats() );
+			const totals = await wpRestClient.getStats();
+			if ( requestId === statsRequestId.current ) {
+				setStats( totals );
+			}
 		} catch ( err ) {
-			setStatsError( toFriendlyError( err ) );
+			if ( requestId === statsRequestId.current ) {
+				setStatsError( toFriendlyError( err ) );
+			}
 		}
 	};
 
@@ -110,6 +117,7 @@ export function App() {
 		window.addEventListener( 'kilobyte:restored', onMediaChange );
 		window.addEventListener( 'kilobyte:optimized', onMediaChange );
 		return () => {
+			++statsRequestId.current;
 			window.removeEventListener( 'kilobyte:restored', onMediaChange );
 			window.removeEventListener( 'kilobyte:optimized', onMediaChange );
 		};

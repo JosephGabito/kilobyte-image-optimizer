@@ -53,6 +53,24 @@ final class ThumbnailCopyTest extends OptimizeTestCase {
 		$this->assertMatchesRegularExpression( '/^photo\.kilobyte-\d+-[a-f0-9-]{36}\.webp$/', $added[0] );
 	}
 
+	public function test_an_interrupted_thumbnail_write_leaves_no_file_behind(): void {
+		$id     = $this->upload( Images::jpeg( 320, 240 ) );
+		$copy   = $this->browser_webp_of( $id );
+		$before = $this->files_next_to( $id );
+		$editor = new class( $copy ) extends \WP_Image_Editor_GD {
+			public function save( $filename = null, $mime_type = null ) {
+				parent::save( $filename, $mime_type );
+				return new \WP_Error( 'image_save_error', 'The write could not be completed.' );
+			}
+		};
+		add_filter( 'wp_image_editors', static fn (): array => array( get_class( $editor ) ) );
+
+		$this->assertRestOk( $this->send_browser_copy( $id, $copy ) );
+
+		$added = array_values( array_diff( $this->files_next_to( $id ), $before ) );
+		$this->assertCount( 1, $added, 'Only the full-size copy should remain: ' . implode( ', ', $added ) );
+	}
+
 	public function test_thumbnail_entries_outside_the_image_folder_are_ignored(): void {
 		$id                          = $this->upload( Images::jpeg( 320, 240 ) );
 		$metadata                    = wp_get_attachment_metadata( $id );

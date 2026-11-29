@@ -17,14 +17,18 @@ export function QueueProgress( { progress, elapsedSeconds }: { progress: BulkPro
 			<Spacer padding={ 3 }>
 				<VStack spacing={ 2 }>
 					<HStack justify="space-between" wrap>
-						<Text size={ 13 } weight={ 600 }>
+						<Text role="status" size={ 13 } weight={ 600 }>
 							{ progress.currentFile
 								? `${ progress.stage }: ${ progress.currentFile }`
 								: progress.stage }
 						</Text>
-						<Text size={ 12 } variant="muted">
+						<Text className="kilobyte-io-metric" size={ 12 } variant="muted">
 							{ progress.total > 0
-								? `${ progress.done } of ${ progress.total } (${ progressPercent }%)`
+								? sprintf(
+									/* translators: 1: Completed images. 2: Estimated total images. 3: Progress percentage. */
+									__( '%1$d of %2$d (%3$d%%)', 'kilobyte-image-optimizer' ),
+									progress.done, progress.total, progressPercent
+								)
 								: '' }
 						</Text>
 					</HStack>
@@ -39,13 +43,14 @@ export function QueueProgress( { progress, elapsedSeconds }: { progress: BulkPro
 						</Text>
 					) }
 					<ProgressBar
+						aria-label={ __( 'Image optimization progress', 'kilobyte-image-optimizer' ) }
 						value={ progress.download
 							? ( progress.download.total > 0 ? Math.min( 100, 100 * progress.download.loaded / progress.download.total ) : undefined )
 							: ( progress.total > 0 ? progressPercent : undefined ) }
 					/>
 
 					<HStack justify="space-between" wrap>
-						<Text size={ 12 } variant="muted">
+						<Text className="kilobyte-io-metric" size={ 12 } variant="muted">
 							{ sprintf(
 								/* translators: %d: elapsed seconds. */
 								__( '%ds elapsed', 'kilobyte-image-optimizer' ), elapsedSeconds

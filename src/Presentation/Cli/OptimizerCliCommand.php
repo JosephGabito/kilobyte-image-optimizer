@@ -100,7 +100,9 @@ final class OptimizerCliCommand {
 	 * @return void
 	 */
 	public function stats( array $args, array $assoc_args ): void {
-		$s = ! empty( $assoc_args['reconcile'] ) ? $this->attachments->reconcile_stats() : $this->attachments->get_library_stats();
+		$reconcile = ! empty( $assoc_args['reconcile'] );
+		$this->require_capability( $reconcile ? 'manage_options' : 'upload_files' );
+		$s = $reconcile ? $this->attachments->reconcile_stats() : $this->attachments->get_library_stats();
 		if ( null === $s ) {
 			WP_CLI::error( 'Could not refresh image totals. Retry after current jobs finish. If it repeats, check that WordPress can save settings.' );
 			return;
@@ -136,17 +138,31 @@ final class OptimizerCliCommand {
 	 * @return void
 	 */
 	public function optimize( array $args, array $assoc_args ): void {
-		$limit     = isset( $assoc_args['limit'] ) ? max( 1, absint( $assoc_args['limit'] ) ) : 100;
-		$processed = 0;
-		$failed    = 0;
-		$saved_sum = 0;
-		$before    = 0;
+		$this->require_capability( 'upload_files' );
+		$check_permissions = is_user_logged_in();
+		$limit             = isset( $assoc_args['limit'] ) ? max( 1, absint( $assoc_args['limit'] ) ) : 100;
+		$processed         = 0;
+		$failed            = 0;
+		$saved_sum         = 0;
+		$before            = 0;
 
 		while ( $processed < $limit ) {
-			$batch       = $this->attachments->get_queue_page( 'optimize', $before, min( 50, $limit - $processed ), false );
+			$batch       = $this->attachments->get_queue_page( 'optimize', $before, 50, $check_permissions );
 			$items       = is_array( $batch['items'] ) ? $batch['items'] : array();
 			$unavailable = is_array( $batch['unavailable_items'] ?? null ) ? $batch['unavailable_items'] : array();
 			$missing     = max( count( $unavailable ), (int) ( $batch['skipped_missing'] ?? 0 ) );
+			$remaining   = $limit - $processed;
+			if ( count( $items ) + $missing > $remaining ) {
+				// A wider scan must still process the newest eligible IDs regardless of availability.
+				$unlisted = $missing - count( $unavailable );
+				$ids      = array_merge( array_column( $items, 'id' ), array_column( $unavailable, 'id' ) );
+				rsort( $ids, SORT_NUMERIC );
+				$selected    = array_fill_keys( array_slice( $ids, 0, max( 0, $remaining - $unlisted ) ), true );
+				$is_selected = static fn ( array $item ): bool => isset( $selected[ $item['id'] ] );
+				$items       = array_filter( $items, $is_selected );
+				$unavailable = array_filter( $unavailable, $is_selected );
+				$missing     = min( $remaining, $unlisted + count( $unavailable ) );
+			}
 			if ( $missing > 0 ) {
 				$reason = OperationErrorMessage::to_wp_error( new OperationFailure( OperationFailure::MISSING_SOURCE ) )->get_error_message();
 				foreach ( $unavailable as $item ) {
@@ -215,12 +231,14 @@ final class OptimizerCliCommand {
 	 * @return void
 	 */
 	public function restore( array $args, array $assoc_args ): void {
+		$this->require_capability( 'upload_files' );
+		$check_permissions = is_user_logged_in();
 		if ( ! empty( $assoc_args['all'] ) ) {
 			$restored = 0;
 			$failed   = 0;
 			$before   = 0;
 			while ( true ) {
-				$batch = $this->attachments->get_queue_page( 'restore', $before, 50, false );
+				$batch = $this->attachments->get_queue_page( 'restore', $before, 50, $check_permissions );
 				$items = is_array( $batch['items'] ) ? $batch['items'] : array();
 				foreach ( $items as $item ) {
 					$res = $this->restore->execute( (int) $item['id'] );
@@ -248,6 +266,10 @@ final class OptimizerCliCommand {
 		$id = isset( $args[0] ) ? absint( $args[0] ) : 0;
 		if ( $id <= 0 ) {
 			WP_CLI::error( 'Provide an attachment ID or pass --all.' );
+			return;
+		}
+		if ( $check_permissions && ( 'attachment' !== get_post_type( $id ) || ! current_user_can( 'edit_post', $id ) ) ) {
+			WP_CLI::error( 'The selected WordPress user cannot edit this attachment.' );
 			return;
 		}
 
@@ -306,11 +328,25 @@ final class OptimizerCliCommand {
 	 * @return void
 	 */
 	public function purge_backups(): void {
+		$this->require_capability( 'manage_options' );
 		$res = $this->purge_backups->execute();
 		if ( $res instanceof OperationFailure ) {
 			WP_CLI::error( OperationErrorMessage::to_wp_error( $res )->get_error_message() );
 			return;
 		}
 		WP_CLI::success( 'Cleared the legacy backup references.' );
+	}
+
+	/**
+	 * Enforce WordPress permissions when WP-CLI is acting as a site user.
+	 *
+	 * @param string $capability Required capability.
+	 * @return void
+	 */
+	private function require_capability( string $capability ): void {
+		// A shell invocation without --user is already authorized by the host.
+		if ( is_user_logged_in() && ! current_user_can( $capability ) ) {
+			WP_CLI::error( 'The selected WordPress user does not have permission to run this command.' );
+		}
 	}
 }

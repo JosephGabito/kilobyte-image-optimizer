@@ -1,4 +1,4 @@
-=== Kilobyte – Image Optimization, Compress Images & Optimize Images, AVIF & WebP Converter ===
+=== Kilobyte Image Optimizer ===
 Contributors: dunhakdis
 Tags: compress-images, optimize-images, webp, avif
 Requires at least: 6.6
@@ -8,22 +8,22 @@ Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Free image optimizer, WebP converter & AVIF converter. Compress images and optimize images locally for fast image optimization.
+Compress images and serve smaller WebP or AVIF copies. Keep your original Media Library files and links.
 
 == Description ==
 
 **Smaller WebP and AVIF images. Your originals stay.**
 
-Kilobyte is a free image optimizer, WebP converter, and AVIF converter for WordPress. Compress images and optimize images directly in your browser or on your server so visitors load lightweight WebP and AVIF files while your original Media Library files and links stay intact.
+Kilobyte compresses your WordPress images in your browser or on your server. Visitors receive smaller WebP or AVIF copies where supported, and your original Media Library files and links stay intact.
 
-**No signup. No API key. No monthly quota.** Unlike cloud image optimization services, this free image optimizer converts JPEG, PNG, BMP, and still GIF photos to WebP and AVIF locally—with zero external uploads, no `exec()`, and no `gifsicle`, `jpegtran`, or `optipng`. Try the [interactive WebP and AVIF browser demo](https://kilobyte.gabi.to/).
+**No signup, API key, or monthly quota.** Convert JPEG, PNG, BMP, and still GIF images locally. Try the [browser demo](https://kilobyte.gabi.to/) to see how compression changes a photo.
 
 = Features =
 
 * **Visual Preview:** Compare original photos against WebP and AVIF quality and file size side by side before saving, or preview any local image from your computer.
-* **Selective & Bulk Image Optimization:** Compress images for a single post, or bulk optimize images across your Media Library to WebP and AVIF with progress, ETA, and retry controls.
-* **Automatic Upload Conversion:** Run WebP converter and AVIF converter jobs automatically on new uploads in your browser or via WordPress background tasks.
-* **Native WordPress UI & Safe Restore:** Built with native WordPress components—no setup wizard, no upgrade banners, animated GIF/WebP/AVIF protection, and 1-click **Restore** or **Restore all**.
+* **Selective and bulk optimization:** Choose individual Media Library images or process the library in bulk with progress, time estimates, and retries.
+* **Automatic optimization on upload:** Convert new images in your browser or with WordPress background tasks.
+* **Restore in one click:** Use **Restore** or **Restore all** from the native WordPress interface. Animated GIF, WebP, AVIF, and PNG files keep their animation.
 * **WordPress Power Tools:** Resize dimensions, regenerate thumbnails, auto-fill empty alt text, WP-CLI commands, Multisite support, and WordPress 6.9+ [Abilities API](https://developer.wordpress.org/apis/abilities-api/) for AI assistants and MCP.
 
 == Installation ==
@@ -93,7 +93,7 @@ Single-site cleanup removes eligible copies in background batches after file che
 
 = What happens when I uninstall Kilobyte? =
 
-New pages use original Media Library files. Preferences and scheduled work are removed; generated copies and recovery records remain for cached pages.
+New pages use original Media Library files. Generated copies and recovery records stay in place for cached pages. Uninstall clears preferences and scheduled work on single sites and small networks. Large networks clean up only the current site during uninstall, and other network cleanups may end early to avoid a request timeout.
 
 For cleanup on a single-site install, use **Restore all** and keep Kilobyte active while scheduled tasks remove eligible copies. Pending cleanup resumes after reinstalling and verifying file references. Very large libraries may defer cleanup and recheck daily.
 

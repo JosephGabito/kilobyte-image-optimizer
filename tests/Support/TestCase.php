@@ -50,6 +50,8 @@ abstract class TestCase extends \WP_UnitTestCase {
 	 * @return void
 	 */
 	public function tear_down(): void {
+		// PHPUnit runs many simulated requests in one PHP process.
+		WpAttachmentRepository::flush_library_counts();
 		foreach ( $this->other_requests as $connection ) {
 			$connection->close();
 		}
@@ -86,6 +88,28 @@ abstract class TestCase extends \WP_UnitTestCase {
 		$id = self::factory()->attachment->create_upload_object( $file, $parent );
 		$this->assertIsInt( $id, 'The test image could not be added to the Media Library.' );
 		return $id;
+	}
+
+	/**
+	 * Use the same uploads directory through a symbolic link, as some hosts do.
+	 * @param callable $operation Test assertions to run with the alias active.
+	 * @return void
+	 */
+	protected function with_aliased_uploads( callable $operation ): void {
+		$alias = trailingslashit( get_temp_dir() ) . 'kilobyte-uploads-' . wp_generate_uuid4();
+		$this->assertTrue( symlink( wp_get_upload_dir()['basedir'], $alias ) );
+		$filter = static function ( array $uploads ) use ( $alias ): array {
+			$uploads['basedir'] = $alias;
+			$uploads['path']    = $alias . $uploads['subdir'];
+			return $uploads;
+		};
+		add_filter( 'upload_dir', $filter );
+		try {
+			$operation();
+		} finally {
+			remove_filter( 'upload_dir', $filter );
+			unlink( $alias ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink, WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_unlink
+		}
 	}
 
 	/**

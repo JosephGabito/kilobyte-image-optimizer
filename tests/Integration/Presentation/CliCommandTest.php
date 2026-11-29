@@ -90,6 +90,44 @@ final class CliCommandTest extends TestCase {
 		);
 	}
 
+	public function test_a_shell_user_can_read_totals_without_a_wordpress_account(): void {
+		wp_set_current_user( 0 );
+		$this->assertContains( 'log: Total images:     0', $this->run_command( 'stats' ) );
+	}
+
+	public function test_a_subscriber_selected_by_wp_cli_cannot_read_medialibrary_totals(): void {
+		$this->sign_in_as( 'subscriber' );
+		$this->assertCommandStops( 'The selected WordPress user does not have permission to run this command.', 'stats' );
+	}
+
+	public function test_an_editor_selected_by_wp_cli_cannot_reconcile_totals_or_purge_backups(): void {
+		$this->sign_in_as( 'editor' );
+		$denied = 'The selected WordPress user does not have permission to run this command.';
+		$this->assertCommandStops( $denied, 'stats', array(), array( 'reconcile' => true ) );
+		$this->assertCommandStops( $denied, 'purge_backups' );
+	}
+
+	public function test_an_author_selected_by_wp_cli_only_optimizes_and_restores_their_own_images(): void {
+		$other = $this->upload( Images::jpeg( 640, 480, 'other.jpg' ) );
+		$administrator = get_current_user_id();
+		$this->sign_in_as( 'author' );
+		$own = $this->upload( Images::jpeg() );
+
+		$this->run_command( 'optimize' );
+		$this->assertNotEmpty( $this->delivered_copies( $own ) );
+		$this->assertSame( array(), $this->delivered_copies( $other ) );
+
+		$author = get_current_user_id();
+		wp_set_current_user( $administrator );
+		$this->assertRestOk( $this->optimize_on_server( $other ) );
+		wp_set_current_user( $author );
+		WP_CLI::reset();
+		$this->assertCommandStops( 'The selected WordPress user cannot edit this attachment.', 'restore', array( (string) $other ) );
+		$this->run_command( 'restore', array(), array( 'all' => true ) );
+		$this->assertSame( array(), $this->delivered_copies( $own ) );
+		$this->assertNotEmpty( $this->delivered_copies( $other ) );
+	}
+
 	public function test_optimize_makes_a_copy_of_every_remaining_image(): void {
 		$first  = $this->upload( Images::jpeg() );
 		$second = $this->upload( Images::jpeg( 640, 480, 'second.jpg' ) );
@@ -102,6 +140,44 @@ final class CliCommandTest extends TestCase {
 		$this->assertCount( 3, $lines );
 		$this->assertNotEmpty( $this->delivered_copies( $first ) );
 		$this->assertNotEmpty( $this->delivered_copies( $second ) );
+	}
+
+	public function test_an_author_with_a_limit_of_one_scans_a_page_of_other_users_images_at_once(): void {
+		$admin  = get_current_user_id();
+		$author = $this->sign_in_as( 'author' );
+		$own    = $this->upload( Images::jpeg() );
+		wp_set_current_user( $admin );
+		self::factory()->attachment->create_many( 5, array( 'post_mime_type' => 'image/jpeg' ) );
+		wp_set_current_user( $author );
+
+		$page_sizes = array();
+		$observe    = static function ( \WP_Query $query ) use ( &$page_sizes ): void {
+			if ( is_int( $query->get( 'kilobyte_io_before' ) ) ) {
+				$page_sizes[] = (int) $query->get( 'posts_per_page' );
+			}
+		};
+		add_action( 'pre_get_posts', $observe );
+		try {
+			$lines = $this->run_command( 'optimize', array(), array( 'limit' => '1' ) );
+		} finally {
+			remove_action( 'pre_get_posts', $observe );
+		}
+		$this->assertStringStartsWith( "log: #{$own} photo.jpg -> WEBP", $lines[0] );
+		$this->assertSame( array( 51 ), $page_sizes );
+	}
+
+	public function test_a_small_optimize_limit_counts_only_the_newest_eligible_images_including_unavailable_files(): void {
+		$this->upload( Images::not_an_image( 'older-missing.jpg' ) );
+		$middle = $this->upload( Images::jpeg() );
+		$newest = $this->upload( Images::not_an_image( 'newest-missing.jpg' ) );
+
+		$lines = $this->run_command( 'optimize', array(), array( 'limit' => '2' ) );
+
+		$this->assertStringStartsWith( "log: #{$newest} newest-missing.jpg.", $lines[0] );
+		$this->assertStringStartsWith( 'log: Skipped 1 unavailable files.', $lines[1] );
+		$this->assertStringStartsWith( "log: #{$middle} photo.jpg -> WEBP", $lines[2] );
+		$this->assertStringStartsWith( 'success: Processed 2 images.', $lines[3] );
+		$this->assertCount( 4, $lines );
 	}
 
 	public function test_optimize_stops_at_the_limit_and_skips_images_that_already_have_a_copy(): void {
