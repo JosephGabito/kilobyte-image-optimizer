@@ -11,6 +11,7 @@ namespace Kilobyte\ImageOptimizer\Tests\Integration\Lifecycle;
 
 use Kilobyte\ImageOptimizer\Infrastructure\WordPress\WpVariantRetirement;
 use Kilobyte\ImageOptimizer\Tests\Support\Images;
+use Kilobyte\ImageOptimizer\Tests\Support\InfrastructureRuntime;
 
 require_once __DIR__ . '/LifecycleTestCase.php';
 
@@ -62,25 +63,34 @@ final class RetiredCopyCleanupTest extends LifecycleTestCase {
 
 	public function test_retirement_keeps_copies_for_the_configured_page_cache_lifetime(): void {
 		$this->skip_on_multisite();
-		$started = time();
 		add_filter( 'kilobyte_io_retired_variant_retention', static fn (): int => 3 * DAY_IN_SECONDS );
-		$image   = $this->restored_jpeg();
-		$pending = get_post_meta( $image['id'], self::RETIRED_META, true );
-		$this->assertNotEmpty( $pending );
-		foreach ( $pending as $entry ) {
-			$this->assertGreaterThanOrEqual( $started + 3 * DAY_IN_SECONDS, $entry['due'] );
+		$image = $this->restored_jpeg();
+		try {
+			InfrastructureRuntime::$wall_offset = 25 * HOUR_IN_SECONDS;
+			$this->run_cleanup_cron();
+			$this->assertFilesExist( $image['copies'] );
+			InfrastructureRuntime::$wall_offset = 73 * HOUR_IN_SECONDS;
+			$this->run_cleanup_cron();
+			$this->assertFilesGone( $image['copies'] );
+		} finally {
+			InfrastructureRuntime::$wall_offset = 0;
 		}
 	}
 
 	public function test_a_retention_filter_cannot_reduce_the_default_grace_period(): void {
 		$this->skip_on_multisite();
-		$started = time();
 		add_filter( 'kilobyte_io_retired_variant_retention', static fn (): int => 1 );
-		$image   = $this->restored_jpeg();
-		$pending = get_post_meta( $image['id'], self::RETIRED_META, true );
-		$this->assertNotEmpty( $pending );
-		foreach ( $pending as $entry ) {
-			$this->assertGreaterThanOrEqual( $started + DAY_IN_SECONDS, $entry['due'] );
+		$image = $this->restored_jpeg();
+		try {
+			InfrastructureRuntime::$wall_offset = HOUR_IN_SECONDS;
+			$this->run_cleanup_cron();
+			$this->assertFilesExist( $image['copies'] );
+
+			InfrastructureRuntime::$wall_offset = 25 * HOUR_IN_SECONDS;
+			$this->run_cleanup_cron();
+			$this->assertFilesGone( $image['copies'] );
+		} finally {
+			InfrastructureRuntime::$wall_offset = 0;
 		}
 	}
 

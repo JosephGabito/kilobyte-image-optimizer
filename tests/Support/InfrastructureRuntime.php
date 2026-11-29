@@ -11,6 +11,7 @@ namespace Kilobyte\ImageOptimizer\Tests\Support {
 
 	final class InfrastructureRuntime {
 		public static float $clock_offset = 0.0;
+		public static int $wall_offset = 0;
 		public static bool $windows_separators = false;
 	}
 }
@@ -18,6 +19,11 @@ namespace Kilobyte\ImageOptimizer\Tests\Support {
 namespace Kilobyte\ImageOptimizer\Infrastructure\WordPress {
 
 	use Kilobyte\ImageOptimizer\Tests\Support\InfrastructureRuntime;
+
+	/** @return int Unix time as seen by the WordPress adapters. */
+	function time(): int {
+		return \time() + InfrastructureRuntime::$wall_offset;
+	}
 
 	/**
 	 * @param bool $as_float Whether to return seconds as a float.

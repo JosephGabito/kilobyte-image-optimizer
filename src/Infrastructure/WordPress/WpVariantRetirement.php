@@ -58,13 +58,15 @@ final class WpVariantRetirement implements VariantRetirementInterface {
 			 * @param int $seconds       Seconds to retain copies, with a minimum of one day.
 			 * @param int $attachment_id Attachment whose copies are being retired.
 			 */
-			$retention = apply_filters( 'kilobyte_io_retired_variant_retention', DAY_IN_SECONDS, $attachment_id );
+			$retention = WpOptionalFilter::apply( 'kilobyte_io_retired_variant_retention', DAY_IN_SECONDS, $attachment_id );
 			$now       = time();
 			$due       = $now + min( PHP_INT_MAX - $now, is_int( $retention ) ? max( DAY_IN_SECONDS, $retention ) : DAY_IN_SECONDS );
 			$pending   = $this->pending( $attachment_id );
 			foreach ( $paths as $path ) {
+				$entry            = $pending[ $path ] ?? null;
+				$previous_due     = is_array( $entry ) && ( $entry['source_hash'] ?? '' ) === $hash ? (int) ( $entry['due'] ?? 0 ) : 0;
 				$pending[ $path ] = array(
-					'due'         => $due,
+					'due'         => max( $due, $previous_due ),
 					'source_hash' => $hash,
 				);
 			}
