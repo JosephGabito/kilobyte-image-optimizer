@@ -195,6 +195,20 @@ final class FrontendImageDeliveryTest extends TestCase {
 			$this->assertSame( $main, $this->deliver( $main ) );
 			$this->assertStringContainsString( '<picture>', wp_get_attachment_image( $id, 'full', false, array( 'class' => 'wp-post-image' ) ) );
 			$this->assertStringContainsString( '<picture>', $this->deliver( $card ) );
+
+			do_action( 'woocommerce_before_template_part', 'single-product/product-image.php' );
+			try {
+				$override    = wp_get_attachment_image( $id, 'full', false, array( 'class' => 'wp-post-image' ) );
+				$other_image = wp_get_attachment_image( $selected, 'full' );
+			} finally {
+				do_action( 'woocommerce_after_template_part', 'single-product/product-image.php' );
+			}
+			$this->assertStringNotContainsString( '<picture>', $override );
+			$this->assertSame( $override, $this->deliver( $override ) );
+			$this->assertStringContainsString( '<picture>', $other_image );
+			$this->assertStringContainsString( '<picture>', wp_get_attachment_image( $id, 'full', false, array( 'class' => 'wp-post-image' ) ) );
+			$this->assertStringContainsString( $override . '</picture>', apply_filters( 'woocommerce_available_variation', array( 'gallery_images_html' => $override ) )['gallery_images_html'] );
+
 			$gallery     = '<div class="woocommerce-product-gallery images">' . $main . $slide . '</div>';
 			$variation   = array(
 				'image_id'            => $selected,
@@ -218,10 +232,10 @@ final class FrontendImageDeliveryTest extends TestCase {
 	}
 
 	public function test_a_trusted_uploads_host_can_serve_the_same_local_variants(): void {
-		$id       = $this->optimized_jpeg();
-		$original = wp_get_attachment_url( $id );
-		$base     = 'https://media.example.net';
-		$rewrite  = static function ( array $uploads ) use ( $base ): array {
+		$id                         = $this->optimized_jpeg();
+		$original                   = wp_get_attachment_url( $id );
+		$base                       = 'https://media.example.net';
+		$rewrite                    = static function ( array $uploads ) use ( $base ): array {
 			$uploads['baseurl'] = $base . wp_parse_url( $uploads['baseurl'], PHP_URL_PATH );
 			$uploads['url']     = $uploads['baseurl'] . $uploads['subdir'];
 			return $uploads;
@@ -302,7 +316,7 @@ final class FrontendImageDeliveryTest extends TestCase {
 	public function test_mirrored_sources_match_after_wordpress_upgrades_the_attachment_url( string $base, bool $ssl, string $output ): void {
 		$id = $this->optimized_jpeg();
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Preserve the original test environment.
-		$old_https       = $_SERVER['HTTPS'] ?? null;
+		$old_https        = $_SERVER['HTTPS'] ?? null;
 		$_SERVER['HTTPS'] = $ssl ? 'on' : 'off';
 		$this->use_mirrored_uploads( $base );
 		$allow = static fn ( bool $allowed, string $incoming ): bool => $base . '/' === $incoming;

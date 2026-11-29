@@ -23,6 +23,9 @@ final class FrontendImageDelivery {
 
 	private const WOO_GALLERY_HERO = 'data-kilobyte-gallery-hero';
 
+	/** @var int Open classic WooCommerce product image templates. */
+	private static int $woo_gallery_depth = 0;
+
 	/** @var WpAttachmentRepository */
 	private WpAttachmentRepository $attachments;
 
@@ -56,6 +59,8 @@ final class FrontendImageDelivery {
 		add_filter( 'wp_get_attachment_image', array( $this, 'wrap_attachment_image' ), 20, 2 );
 		add_filter( 'post_thumbnail_html', array( $this, 'wrap_thumbnail' ), 20, 3 );
 		add_filter( 'register_block_type_args', array( self::class, 'defer_dynamic_gallery_delivery' ), 20, 2 );
+		add_action( 'woocommerce_before_template_part', array( self::class, 'enter_woo_gallery_template' ), PHP_INT_MAX );
+		add_action( 'woocommerce_after_template_part', array( self::class, 'leave_woo_gallery_template' ), PHP_INT_MIN );
 		add_filter( 'woocommerce_gallery_image_html_attachment_image_params', array( self::class, 'mark_variable_gallery_hero' ), PHP_INT_MAX, 4 );
 		add_filter( 'woocommerce_available_variation', array( $this, 'wrap_replacement_gallery' ), 20 );
 	}
@@ -110,7 +115,38 @@ final class FrontendImageDelivery {
 	 * @return string
 	 */
 	public function wrap_attachment_image( string $html, int $attachment_id ): string {
-		return self::$preserve_gallery_markup ? $html : $this->wrap_images( $html, $attachment_id );
+		if ( self::$preserve_gallery_markup ) {
+			return $html;
+		}
+		// A theme can render the mutable main slot without calling WooCommerce's image helper.
+		if ( self::$woo_gallery_depth > 0 && ( $GLOBALS['product'] ?? null ) instanceof \WC_Product_Variable ) {
+			$tag = new WP_HTML_Tag_Processor( $html );
+			if ( $tag->next_tag( 'IMG' ) && $tag->has_class( 'wp-post-image' ) ) {
+				$tag->set_attribute( self::WOO_GALLERY_HERO, (string) $attachment_id );
+				return $tag->get_updated_html();
+			}
+		}
+		return $this->wrap_images( $html, $attachment_id );
+	}
+
+	/**
+	 * @param string $template WooCommerce template being opened.
+	 * @return void
+	 */
+	public static function enter_woo_gallery_template( string $template ): void {
+		if ( 'single-product/product-image.php' === $template ) {
+			++self::$woo_gallery_depth;
+		}
+	}
+
+	/**
+	 * @param string $template WooCommerce template that finished rendering.
+	 * @return void
+	 */
+	public static function leave_woo_gallery_template( string $template ): void {
+		if ( 'single-product/product-image.php' === $template ) {
+			self::$woo_gallery_depth = max( 0, self::$woo_gallery_depth - 1 );
+		}
 	}
 
 	/**
