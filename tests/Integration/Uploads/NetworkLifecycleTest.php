@@ -13,6 +13,7 @@ namespace Kilobyte\ImageOptimizer\Tests\Integration\Uploads;
 
 use Kilobyte\ImageOptimizer\Presentation\Hooks\AutomaticUploadOptimization;
 use Kilobyte\ImageOptimizer\Tests\Support\Images;
+use Kilobyte\ImageOptimizer\Tests\Support\InfrastructureRuntime;
 
 require_once __DIR__ . '/UploadTestCase.php';
 
@@ -91,6 +92,27 @@ final class NetworkLifecycleTest extends UploadTestCase {
 		$scheduled = $this->seconds_until_worker_runs();
 		restore_current_blog();
 		$this->assertNotNull( $scheduled, 'The large-network path must leave remote site state alone.' );
+	}
+
+	public function test_network_deactivation_cleans_the_invoking_site_even_if_the_site_lookup_uses_the_budget(): void {
+		switch_to_blog( $this->other_site );
+		$expire_budget = static function ( $sites ) {
+			InfrastructureRuntime::$clock_offset = 6.0;
+			return $sites;
+		};
+		try {
+			$this->upload( Images::jpeg() );
+			$this->assertNotNull( $this->seconds_until_worker_runs() );
+			add_filter( 'sites_pre_query', $expire_budget );
+			kilobyte_io_deactivate( true );
+			$this->assertSame( 6.0, InfrastructureRuntime::$clock_offset );
+			$this->assertSame( $this->other_site, get_current_blog_id() );
+			$this->assertNull( $this->seconds_until_worker_runs() );
+		} finally {
+			remove_filter( 'sites_pre_query', $expire_budget );
+			InfrastructureRuntime::$clock_offset = 0.0;
+			restore_current_blog();
+		}
 	}
 
 	/**

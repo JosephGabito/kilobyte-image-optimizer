@@ -18,6 +18,7 @@ define( 'WP_TESTS_PHPUNIT_POLYFILLS_PATH', $plugin_root . '/vendor/yoast/phpunit
 $tests_dir = getenv( 'WP_TESTS_DIR' ) ?: $plugin_root . '/vendor/wp-phpunit/wp-phpunit';
 
 require_once __DIR__ . '/Support/UploadedFiles.php';
+require_once __DIR__ . '/Support/InfrastructureRuntime.php';
 
 require_once $tests_dir . '/includes/functions.php';
 

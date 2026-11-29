@@ -117,4 +117,31 @@ final class UninstallTest extends UploadTestCase {
 	public function network_sizes(): array {
 		return array( 'small network' => array( false ), 'large network' => array( true ) );
 	}
+
+	/**
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_uninstall_checks_each_networks_size_and_removes_its_library_count_version(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Network uninstall needs a multisite run.' );
+		}
+		$current      = get_current_network_id();
+		$other        = (int) self::factory()->network->create();
+		$current_site = (int) self::factory()->blog->create();
+		$other_site   = (int) self::factory()->blog->create( array( 'network_id' => $other ) );
+		update_network_option( $current, 'kilobyte_io_network_count_version', 'current-generation' );
+		update_network_option( $other, 'kilobyte_io_network_count_version', 'other-generation' );
+		update_blog_option( $current_site, 'kilobyte_io_settings', array( 'format' => 'webp' ) );
+		update_blog_option( $other_site, 'kilobyte_io_settings', array( 'format' => 'webp' ) );
+		add_filter( 'wp_is_large_network', static fn ( bool $large, string $component, int $count, int $id ): bool => $current === $id, 10, 4 );
+
+		define( 'WP_UNINSTALL_PLUGIN', 'kilobyte-image-optimizer/kilobyte-image-optimizer.php' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WordPress defines this before it loads uninstall.php.
+		require dirname( __DIR__, 3 ) . '/uninstall.php';
+
+		$this->assertFalse( get_network_option( $current, 'kilobyte_io_network_count_version' ) );
+		$this->assertFalse( get_network_option( $other, 'kilobyte_io_network_count_version' ) );
+		$this->assertNotFalse( get_blog_option( $current_site, 'kilobyte_io_settings' ), 'The large network keeps its remote site settings.' );
+		$this->assertFalse( get_blog_option( $other_site, 'kilobyte_io_settings' ), 'The small network still gets cleaned up.' );
+	}
 }

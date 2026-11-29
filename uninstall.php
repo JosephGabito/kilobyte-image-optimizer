@@ -41,10 +41,12 @@ function kilobyte_io_uninstall(): void {
 	};
 
 	// Try cleanup across the installation within the network time budget.
-	WpSiteScope::run( $clean_site, 0 );
-	if ( is_multisite() ) {
-		delete_site_option( 'kilobyte_io_network_count_version' );
-	}
+	WpSiteScope::run_installation(
+		$clean_site,
+		static function ( int $network_id ): void {
+			delete_network_option( $network_id, 'kilobyte_io_network_count_version' );
+		}
+	);
 }
 
 kilobyte_io_uninstall();
