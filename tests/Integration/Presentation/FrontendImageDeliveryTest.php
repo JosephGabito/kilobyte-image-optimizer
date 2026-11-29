@@ -188,6 +188,44 @@ final class FrontendImageDeliveryTest extends TestCase {
 		$this->assertSame( $img, $this->deliver( $img ) );
 	}
 
+	public function test_custom_theme_markup_primes_attachment_metadata_in_one_read(): void {
+		global $wpdb;
+		$ids = array( $this->optimized_jpeg(), $this->upload( Images::jpeg() ), $this->upload( Images::jpeg() ) );
+		$html = '';
+		foreach ( $ids as $id ) {
+			$html .= '<IMG src="' . wp_get_attachment_url( $id ) . '" class="wp-image-' . $id . '">';
+			clean_post_cache( $id );
+		}
+
+		$reads = 0;
+		$count = static function ( string $sql ) use ( &$reads, $wpdb ): string {
+			if ( 0 === strpos( $sql, 'SELECT post_id, meta_key, meta_value FROM ' . $wpdb->postmeta ) ) {
+				++$reads;
+			}
+			return $sql;
+		};
+		add_filter( 'query', $count );
+		$delivered = $this->deliver( $html );
+		remove_filter( 'query', $count );
+
+		$this->assertCount( 1, $this->offered( $delivered ) );
+		$this->assertSame( 1, $reads );
+	}
+
+	public function test_a_picture_like_custom_element_does_not_hide_its_photo(): void {
+		$id = $this->optimized_jpeg();
+		$image = '<img src="' . wp_get_attachment_url( $id ) . '" class="wp-image-' . $id . '">';
+
+		$this->assertCount( 1, $this->offered( $this->deliver( '<picture-frame>' . $image . '</picture-frame>' ) ) );
+	}
+
+	public function test_an_image_inside_an_unclosed_template_is_left_alone(): void {
+		$id = $this->optimized_jpeg();
+		$html = '<template><img src="' . wp_get_attachment_url( $id ) . '" class="wp-image-' . $id . '">';
+
+		$this->assertSame( $html, $this->deliver( $html ) );
+	}
+
 	public function test_pages_are_unchanged_while_no_image_has_a_copy(): void {
 		$id    = $this->upload( Images::jpeg() );
 		$block = $this->image_block( $id );

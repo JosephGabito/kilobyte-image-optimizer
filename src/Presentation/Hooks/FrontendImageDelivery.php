@@ -108,44 +108,70 @@ final class FrontendImageDelivery {
 			return $html;
 		}
 
-		$attributes = '(?:[^>"\']|"[^"]*"|\'[^\']*\')*';
-		$updated    = preg_replace_callback(
-			'~<!--.*?(?:-->|$)(*SKIP)(*FAIL)|<(picture|script|style|textarea|template)\b' . $attributes .
-			'>.*?</\1\s*>(*SKIP)(*FAIL)|<img\b' . $attributes . '>|</?[a-z][a-z0-9:-]*\b' . $attributes . '>(*SKIP)(*FAIL)~is',
-			function ( array $matches ) use ( $attachment_id, $base ): string {
-				return $this->wrap_image( $matches[0], $attachment_id, $base );
-			},
-			$html
-		);
-		return $updated ?? $html;
+		$attributes = '(?:[^<>"\']++|"[^"]*+"|\'[^\']*+\')*+';
+		$tag_end    = '(?=[\s/>])' . $attributes . '>';
+		$pattern    = '~<!--.*?(?:-->|\z)(*SKIP)(*FAIL)|<(picture|script|style|textarea|template)' . $tag_end .
+			'.*?(?:</\1\s*+>|\z)(*SKIP)(*FAIL)|<img' . $tag_end . '|</?[a-z][a-z0-9:-]*+' . $tag_end . '(*SKIP)(*FAIL)~is';
+		if ( ! preg_match_all( $pattern, $html, $matches, PREG_OFFSET_CAPTURE ) ) {
+			return $html;
+		}
+
+		$images  = array();
+		$ids     = array();
+		$site_id = get_current_blog_id();
+		foreach ( $matches[0] as list( $image, $offset ) ) {
+			$tag = new WP_HTML_Tag_Processor( $image );
+			if ( ! $tag->next_tag( 'IMG' ) || null !== $tag->get_attribute( 'data-wp-on--load' ) ) {
+				continue;
+			}
+
+			$id = $attachment_id;
+			if ( $id <= 0 && preg_match( '/(?:^|\s)wp-image-(\d+)(?:\s|$)/', (string) $tag->get_attribute( 'class' ), $match ) ) {
+				$id = (int) $match[1];
+			}
+			$src = $tag->get_attribute( 'src' );
+			if ( $id <= 0 || ! is_string( $src ) || 0 !== strpos( $src, $base ) ) {
+				continue;
+			}
+
+			$images[] = array( $image, $offset, $tag, $id, $src );
+			if ( ! isset( $this->paths[ $site_id . ':' . $id ] ) ) {
+				$ids[ $id ] = $id;
+			}
+		}
+
+		// Core usually primes these caches. Custom theme markup can bypass its scan.
+		foreach ( array_chunk( $ids, 100 ) as $batch ) {
+			_prime_post_caches( $batch, false, true );
+		}
+
+		$cursor  = 0;
+		$updated = '';
+		foreach ( $images as list( $image, $offset, $tag, $id, $src ) ) {
+			$replacement = $this->wrap_image( $image, $tag, $id, $src, $base );
+			if ( $replacement !== $image ) {
+				$updated .= substr( $html, $cursor, $offset - $cursor ) . $replacement;
+				$cursor   = $offset + strlen( $image );
+			}
+		}
+		return 0 === $cursor ? $html : $updated . substr( $html, $cursor );
 	}
 
 	/**
 	 * Add a source set only when each original candidate has an available variant.
 	 *
-	 * @param string $html          Image HTML.
-	 * @param int    $attachment_id Attachment ID when known.
-	 * @param string $base          Uploads URL ending in a slash.
+	 * @param string                $html          Image HTML.
+	 * @param WP_HTML_Tag_Processor $tag           Parsed image tag.
+	 * @param int                   $attachment_id Attachment ID.
+	 * @param string                $src           Original image URL.
+	 * @param string                $base          Uploads URL ending in a slash.
 	 * @return string
 	 */
-	private function wrap_image( string $html, int $attachment_id, string $base ): string {
-		$tag = new WP_HTML_Tag_Processor( $html );
-		if ( ! $tag->next_tag( 'IMG' ) || null !== $tag->get_attribute( 'data-wp-on--load' ) ) {
-			return $html;
-		}
-		if ( $attachment_id <= 0 && preg_match( '/(?:^|\s)wp-image-(\d+)(?:\s|$)/', (string) $tag->get_attribute( 'class' ), $match ) ) {
-			$attachment_id = (int) $match[1];
-		}
-
-		$src = $tag->get_attribute( 'src' );
-		if ( $attachment_id <= 0 || ! is_string( $src ) || 0 !== strpos( $src, $base ) ) {
-			return $html;
-		}
-
+	private function wrap_image( string $html, WP_HTML_Tag_Processor $tag, int $attachment_id, string $src, string $base ): string {
 		$key = get_current_blog_id() . ':' . $attachment_id;
 		if ( ! isset( $this->paths[ $key ] ) ) {
 			$record               = $this->attachments->get_record( $attachment_id );
-			$url                  = wp_get_attachment_url( $attachment_id );
+			$url                  = $record ? wp_get_attachment_url( $attachment_id ) : false;
 			$this->paths[ $key ]  = $record && is_string( $url ) && 0 === strpos( $url, $base )
 				? $this->attachments->delivery_variant_paths( $attachment_id, $record )
 				: array();
