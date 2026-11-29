@@ -213,13 +213,34 @@ final class AdminScreensTest extends TestCase {
 	}
 
 	public function test_the_network_plugins_list_links_to_site_media_optimization(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Network action links need a multisite run.' );
+		}
 		$this->sign_in_as( 'administrator' );
-		$links = apply_filters( 'network_admin_plugin_action_links_' . plugin_basename( KILOBYTE_IO_FILE ), array() );
+		$plugin = plugin_basename( KILOBYTE_IO_FILE );
+		update_site_option( 'active_sitewide_plugins', array( $plugin => time() ) );
+		$links = apply_filters( 'network_admin_plugin_action_links_' . $plugin, array() );
 		$this->assertSame( array( '<a href="' . self::OPTIMIZER . '">Optimize images</a>' ), $links );
+	}
+
+	public function test_an_active_site_plugin_has_no_optimization_link_on_its_inactive_network_row(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Network action links need a multisite run.' );
+		}
+		$this->sign_in_as( 'administrator' );
+		$plugin = plugin_basename( KILOBYTE_IO_FILE );
+		update_option( 'active_plugins', array( $plugin ) );
+		update_site_option( 'active_sitewide_plugins', array() );
+		$network_links = array( '<a href="#">Network Activate</a>' );
+		$this->assertSame( $network_links, apply_filters( 'network_admin_plugin_action_links_' . $plugin, $network_links ) );
+		$this->assertNotEmpty( apply_filters( 'plugin_action_links_' . $plugin, array() ) );
 	}
 
 	public function test_plugin_action_links_stay_hidden_without_media_permissions(): void {
 		$this->sign_in_as( 'subscriber' );
+		if ( is_multisite() ) {
+			update_site_option( 'active_sitewide_plugins', array( plugin_basename( KILOBYTE_IO_FILE ) => time() ) );
+		}
 		$this->assertSame( array(), apply_filters( 'network_admin_plugin_action_links_' . plugin_basename( KILOBYTE_IO_FILE ), array() ) );
 		$this->assertSame( array(), apply_filters( 'plugin_action_links_' . plugin_basename( KILOBYTE_IO_FILE ), array() ) );
 	}

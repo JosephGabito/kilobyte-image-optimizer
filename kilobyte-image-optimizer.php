@@ -227,4 +227,9 @@ function kilobyte_io_plugin_action_links( array $links ): array {
 	return $links;
 }
 add_filter( 'plugin_action_links_' . plugin_basename( __FILE__ ), 'kilobyte_io_plugin_action_links' );
-add_filter( 'network_admin_plugin_action_links_' . plugin_basename( __FILE__ ), 'kilobyte_io_plugin_action_links' );
+add_filter(
+	'network_admin_plugin_action_links_' . plugin_basename( __FILE__ ),
+	static function ( array $links ): array {
+		return is_plugin_active_for_network( plugin_basename( __FILE__ ) ) ? kilobyte_io_plugin_action_links( $links ) : $links;
+	}
+);
