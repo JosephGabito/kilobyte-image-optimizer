@@ -288,6 +288,12 @@ final class FrontendImageDelivery {
 	 * @return string
 	 */
 	private function wrap_image( string $html, WP_HTML_Tag_Processor $tag, int $attachment_id, string $src, string $base, string $match_base ): string {
+		$http_copy = 0 === stripos( $base, 'http://' );
+		// An HTTPS page can sit behind a proxy even when WordPress sees HTTP.
+		if ( $http_copy && preg_match( '~^(?:https:)?//~i', $src ) ) {
+			return $html;
+		}
+
 		$key = get_current_blog_id() . ':' . $attachment_id;
 		if ( ! isset( $this->paths[ $key ] ) ) {
 			$record               = $this->attachments->get_record( $attachment_id );
@@ -311,7 +317,10 @@ final class FrontendImageDelivery {
 
 		foreach ( $inputs as $input ) {
 			$parts = preg_split( '/\s+/', trim( $input ), 2 );
-			$url   = self::upload_url_key( $parts[0] );
+			if ( $http_copy && preg_match( '~^(?:https:)?//~i', $parts[0] ) ) {
+				return $html;
+			}
+			$url = self::upload_url_key( $parts[0] );
 			if ( 0 !== strpos( $url, $match_base ) || null === $root ) {
 				return $html;
 			}

@@ -333,6 +333,31 @@ final class FrontendImageDeliveryTest extends TestCase {
 		);
 	}
 
+	public function test_an_http_mirror_does_not_replace_an_https_or_scheme_relative_original(): void {
+		$id   = $this->optimized_jpeg();
+		$base = 'http://media.example.net/uploads';
+		$this->use_mirrored_uploads( $base );
+		$allow = static fn ( bool $allowed, string $incoming ): bool => $base . '/' === $incoming;
+		add_filter( 'kilobyte_io_allow_external_upload_base_url', $allow, 10, 2 );
+		try {
+			$this->assertFalse( is_ssl() );
+			$src   = (string) wp_get_attachment_image_url( $id, 'full' );
+			$class = ' class="wp-image-' . $id . '"';
+			$this->assertStringContainsString( '<picture>', $this->deliver( '<img src="' . $src . '"' . $class . '>' ) );
+			$https  = set_url_scheme( $src, 'https' );
+			$images = array(
+				'<img src="' . $https . '"' . $class . '>',
+				'<img src="' . $src . '" srcset="' . $https . ' 640w"' . $class . '>',
+				'<img src="' . substr( $src, 5 ) . '"' . $class . '>',
+			);
+			foreach ( $images as $img ) {
+				$this->assertSame( $img, $this->deliver( $img ) );
+			}
+		} finally {
+			remove_filter( 'kilobyte_io_allow_external_upload_base_url', $allow, 10 );
+		}
+	}
+
 	public function test_a_broken_cdn_approval_callback_leaves_the_page_and_hook_stack_intact(): void {
 		$id = $this->optimized_jpeg();
 		$this->use_mirrored_uploads( 'https://media.example.net/uploads' );
