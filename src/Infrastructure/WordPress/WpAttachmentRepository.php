@@ -535,13 +535,13 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 		}
 
 		$root      = $this->uploads_root();
-		$directory = is_string( $previous_path ) ? realpath( dirname( $previous_path ) ) : false;
-		if ( null === $root || false === $directory || ! $this->is_in_site_uploads( trailingslashit( $directory ), $root ) ) {
+		$directory = is_string( $previous_path ) ? WpLocalFilesystem::canonical_path( dirname( $previous_path ) ) : null;
+		if ( null === $root || null === $directory || ! $this->is_in_site_uploads( trailingslashit( $directory ), $root ) ) {
 			$uploads   = wp_upload_dir();
 			$root      = $this->uploads_root();
-			$directory = realpath( (string) ( $uploads['path'] ?? '' ) );
+			$directory = WpLocalFilesystem::canonical_path( (string) ( $uploads['path'] ?? '' ) );
 		}
-		if ( null === $root || false === $directory || ! $this->is_in_site_uploads( trailingslashit( $directory ), $root ) ) {
+		if ( null === $root || null === $directory || ! $this->is_in_site_uploads( trailingslashit( $directory ), $root ) ) {
 			return null;
 		}
 
@@ -1159,7 +1159,7 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 		$directory  = trailingslashit( dirname( $file ) );
 		$work_dir   = $directory . 'kilobyte-work-' . wp_generate_uuid4();
 		$filesystem = WpLocalFilesystem::get();
-		if ( null === $root || ! $this->is_in_site_uploads( $directory, $root ) || ! $filesystem->mkdir( $work_dir, 0700 ) || realpath( $work_dir ) !== $work_dir ) {
+		if ( null === $root || ! $this->is_in_site_uploads( $directory, $root ) || ! $filesystem->mkdir( $work_dir, 0700 ) || WpLocalFilesystem::canonical_path( $work_dir ) !== $work_dir ) {
 			return null;
 		}
 		$staging = trailingslashit( $work_dir );
@@ -1231,7 +1231,7 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 				'files'    => $files,
 			);
 		} finally {
-			if ( realpath( $work_dir ) === $work_dir ) {
+			if ( WpLocalFilesystem::canonical_path( $work_dir ) === $work_dir ) {
 				foreach ( (array) $filesystem->dirlist( $staging ) as $entry ) {
 					$name = $entry['name'] ?? '';
 					if ( '' !== $name && wp_basename( $name ) === $name && ! validate_file( $name ) && 'd' !== $entry['type'] ) {
@@ -1548,8 +1548,8 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 		}
 
 		$root = $this->uploads_root();
-		$file = realpath( $path );
-		if ( null === $root || false === $file || ! $this->is_in_site_uploads( $file, $root ) ) {
+		$file = WpLocalFilesystem::canonical_path( $path );
+		if ( null === $root || null === $file || ! $this->is_in_site_uploads( $file, $root ) ) {
 			return null;
 		}
 		return WpLocalFilesystem::get()->is_file( $file ) ? $file : null;
@@ -1567,7 +1567,7 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 		}
 		// The primary site's uploads root also contains Core's sites/{id} directories.
 		return ! is_multisite() || ! is_main_network() || ! is_main_site()
-			|| ! preg_match( '~^sites/[0-9]+/~', wp_normalize_path( substr( $path, strlen( $root ) ) ) );
+			|| ! preg_match( '~^sites/[0-9]+/~', substr( $path, strlen( $root ) ) );
 	}
 
 	/**
@@ -1577,9 +1577,9 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 	 */
 	public function uploads_root(): ?string {
 		$uploads = wp_get_upload_dir();
-		$root    = realpath( (string) $uploads['basedir'] );
-		if ( false === $root || ( is_multisite()
-			&& preg_match( '~/sites/([0-9]+)$~D', wp_normalize_path( $root ), $site )
+		$root    = WpLocalFilesystem::canonical_path( (string) $uploads['basedir'] );
+		if ( null === $root || ( is_multisite()
+			&& preg_match( '~/sites/([0-9]+)$~D', $root, $site )
 			&& get_current_blog_id() !== (int) $site[1]
 		) ) {
 			return null;

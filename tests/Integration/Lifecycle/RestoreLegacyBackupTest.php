@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace Kilobyte\ImageOptimizer\Tests\Integration\Lifecycle;
 
 use Kilobyte\ImageOptimizer\Tests\Support\Images;
+use Kilobyte\ImageOptimizer\Tests\Support\InfrastructureRuntime;
 
 require_once __DIR__ . '/LifecycleTestCase.php';
 
@@ -88,6 +89,22 @@ final class RestoreLegacyBackupTest extends LifecycleTestCase {
 
 		$this->assertRestFailure( 'no_backup', 404, $this->restore( $image['id'] ) );
 		$this->assertSame( 'Not optimized', $this->media_column( $image['id'] ) );
+	}
+
+	public function test_restore_normalizes_canonical_paths_with_windows_separators(): void {
+		$image = $this->image_compressed_in_place( Images::jpeg( 320, 240 ) );
+		InfrastructureRuntime::$windows_separators = true;
+		try {
+			$restored = $this->assertRestOk( $this->restore( $image['id'] ) );
+			$this->assertTrue( $restored['thumbnails_ready'] );
+			$metadata = wp_get_attachment_metadata( $image['id'] );
+			$relative = (string) get_post_meta( $image['id'], '_wp_attached_file', true );
+			$this->assertStringNotContainsString( '\\', $relative );
+			$this->assertSame( $relative, $metadata['file'] );
+			$this->assertFileExists( (string) get_attached_file( $image['id'] ) );
+		} finally {
+			InfrastructureRuntime::$windows_separators = false;
+		}
 	}
 
 	public function test_a_restored_original_keeps_a_working_media_url_with_symlinked_uploads(): void {

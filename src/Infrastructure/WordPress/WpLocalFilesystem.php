@@ -29,4 +29,19 @@ final class WpLocalFilesystem {
 
 		return $filesystem;
 	}
+
+	/**
+	 * Resolve an existing path with WordPress's forward-slash separators.
+	 *
+	 * @param string $path Local file or directory.
+	 * @return string|null Canonical path, or null when it could not be resolved.
+	 */
+	public static function canonical_path( string $path ): ?string {
+		$resolved = realpath( $path );
+		// In a Unix path, a backslash belongs to the filename itself.
+		if ( false === $resolved || ( '/' === $resolved[0] && false !== strpos( $resolved, '\\' ) ) ) {
+			return null;
+		}
+		return wp_normalize_path( $resolved );
+	}
 }

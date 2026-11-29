@@ -34,8 +34,8 @@ final class WpFilesystemBackupStorage implements BackupStorageInterface {
 		}
 
 		$path = $root . '/' . substr( $relative_path, strlen( $prefix ) );
-		$file = realpath( $path );
-		return ! is_link( $path ) && false !== $file && 0 === strpos( $file, trailingslashit( $root ) ) && $filesystem->is_file( $file ) ? $file : null;
+		$file = WpLocalFilesystem::canonical_path( $path );
+		return ! is_link( $path ) && null !== $file && 0 === strpos( $file, trailingslashit( $root ) ) && $filesystem->is_file( $file ) ? $file : null;
 	}
 
 	/**
@@ -75,7 +75,7 @@ final class WpFilesystemBackupStorage implements BackupStorageInterface {
 				return null;
 			}
 			$file = $dir . '/' . $name;
-			if ( is_link( $file ) || realpath( $file ) !== $file ) {
+			if ( is_link( $file ) || WpLocalFilesystem::canonical_path( $file ) !== $file ) {
 				return null;
 			}
 			if ( 'd' === $entry['type'] ) {
@@ -97,8 +97,8 @@ final class WpFilesystemBackupStorage implements BackupStorageInterface {
 	 */
 	private function backup_root(): ?string {
 		$uploads = wp_get_upload_dir();
-		$base    = realpath( (string) $uploads['basedir'] );
-		if ( false === $base ) {
+		$base    = WpLocalFilesystem::canonical_path( (string) $uploads['basedir'] );
+		if ( null === $base ) {
 			return null;
 		}
 		$root = trailingslashit( $base ) . self::DIRECTORY;
