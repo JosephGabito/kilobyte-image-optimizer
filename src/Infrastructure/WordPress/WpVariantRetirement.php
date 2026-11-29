@@ -14,7 +14,7 @@ use Kilobyte\ImageOptimizer\Domain\ValueObject\OptimizationRecord;
 use WP_Query;
 
 /**
- * Keeps restored copies for a day, then cleans them up in bounded batches.
+ * Keeps retired copies for cached pages, then cleans them up in bounded batches.
  */
 final class WpVariantRetirement implements VariantRetirementInterface {
 
@@ -52,10 +52,19 @@ final class WpVariantRetirement implements VariantRetirementInterface {
 		}
 
 		try {
-			$pending = $this->pending( $attachment_id );
+			/**
+			 * Extend how long retired copies stay available for cached pages.
+			 *
+			 * @param int $seconds       Seconds to retain copies, with a minimum of one day.
+			 * @param int $attachment_id Attachment whose copies are being retired.
+			 */
+			$retention = apply_filters( 'kilobyte_io_retired_variant_retention', DAY_IN_SECONDS, $attachment_id );
+			$now       = time();
+			$due       = $now + min( PHP_INT_MAX - $now, is_int( $retention ) ? max( DAY_IN_SECONDS, $retention ) : DAY_IN_SECONDS );
+			$pending   = $this->pending( $attachment_id );
 			foreach ( $paths as $path ) {
 				$pending[ $path ] = array(
-					'due'         => time() + DAY_IN_SECONDS,
+					'due'         => $due,
 					'source_hash' => $hash,
 				);
 			}

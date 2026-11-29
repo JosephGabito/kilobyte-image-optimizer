@@ -60,6 +60,30 @@ final class RetiredCopyCleanupTest extends LifecycleTestCase {
 		$this->assertFileExists( (string) get_attached_file( $image['id'] ), 'The original must never be deleted.' );
 	}
 
+	public function test_retirement_keeps_copies_for_the_configured_page_cache_lifetime(): void {
+		$this->skip_on_multisite();
+		$started = time();
+		add_filter( 'kilobyte_io_retired_variant_retention', static fn (): int => 3 * DAY_IN_SECONDS );
+		$image   = $this->restored_jpeg();
+		$pending = get_post_meta( $image['id'], self::RETIRED_META, true );
+		$this->assertNotEmpty( $pending );
+		foreach ( $pending as $entry ) {
+			$this->assertGreaterThanOrEqual( $started + 3 * DAY_IN_SECONDS, $entry['due'] );
+		}
+	}
+
+	public function test_a_retention_filter_cannot_reduce_the_default_grace_period(): void {
+		$this->skip_on_multisite();
+		$started = time();
+		add_filter( 'kilobyte_io_retired_variant_retention', static fn (): int => 1 );
+		$image   = $this->restored_jpeg();
+		$pending = get_post_meta( $image['id'], self::RETIRED_META, true );
+		$this->assertNotEmpty( $pending );
+		foreach ( $pending as $entry ) {
+			$this->assertGreaterThanOrEqual( $started + DAY_IN_SECONDS, $entry['due'] );
+		}
+	}
+
 	public function test_the_cleanup_keeps_the_copies_of_a_second_optimization(): void {
 		$this->skip_on_multisite();
 		$image = $this->restored_jpeg();
