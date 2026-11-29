@@ -90,6 +90,22 @@ final class RestoreLegacyBackupTest extends LifecycleTestCase {
 		$this->assertSame( 'Not optimized', $this->media_column( $image['id'] ) );
 	}
 
+	public function test_a_restored_original_keeps_a_working_media_url_with_symlinked_uploads(): void {
+		$image = $this->image_compressed_in_place( Images::jpeg( 320, 240 ) );
+		$directory = dirname( (string) get_post_meta( $image['id'], '_wp_attached_file', true ) );
+		$this->with_aliased_uploads(
+			function () use ( $image, $directory ): void {
+				$id = $image['id'];
+				$this->assertRestOk( $this->restore( $id ) );
+				$relative = get_post_meta( $id, '_wp_attached_file', true );
+				$this->assertSame( $directory, dirname( $relative ) );
+				$this->assertSame( $relative, wp_get_attachment_metadata( $id )['file'] );
+				$this->assertSame( trailingslashit( wp_get_upload_dir()['baseurl'] ) . $relative, wp_get_attachment_url( $id ) );
+				$this->assertFileExists( (string) get_attached_file( $id ) );
+			}
+		);
+	}
+
 	public function test_a_png_backup_makes_the_attachment_a_png_again(): void {
 		$image = $this->image_compressed_in_place( Images::png(), 'graphic.png' );
 

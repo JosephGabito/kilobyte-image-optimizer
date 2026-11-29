@@ -533,12 +533,12 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 
 		$root      = $this->uploads_root();
 		$directory = is_string( $previous_path ) ? realpath( dirname( $previous_path ) ) : false;
-		if ( null === $root || false === $directory || 0 !== strpos( trailingslashit( $directory ), $root ) ) {
+		if ( null === $root || false === $directory || ! $this->is_in_site_uploads( trailingslashit( $directory ), $root ) ) {
 			$uploads   = wp_upload_dir();
 			$root      = $this->uploads_root();
 			$directory = realpath( (string) ( $uploads['path'] ?? '' ) );
 		}
-		if ( null === $root || false === $directory || 0 !== strpos( trailingslashit( $directory ), $root ) ) {
+		if ( null === $root || false === $directory || ! $this->is_in_site_uploads( trailingslashit( $directory ), $root ) ) {
 			return null;
 		}
 
@@ -548,7 +548,7 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 
 		// A previous attempt may have recovered the file before the record could be cleared.
 		if ( null !== $existing && $target_mime === $previous_mime && $source_bytes > 0
-			&& (int) wp_filesize( $existing ) === $source_bytes && _wp_relative_upload_path( $existing ) === ( $previous_meta['file'] ?? '' )
+			&& (int) wp_filesize( $existing ) === $source_bytes && substr( $existing, strlen( $root ) ) === ( $previous_meta['file'] ?? '' )
 		) {
 			$source_hash = hash_file( 'sha256', $source_tmp_path );
 			if ( is_string( $source_hash ) && hash_file( 'sha256', $existing ) === $source_hash ) {
@@ -571,9 +571,10 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 			return null;
 		}
 
-		$metadata = is_array( $previous_meta ) ? $previous_meta : array();
+		$restored_relative = substr( $restored, strlen( $root ) );
+		$metadata          = is_array( $previous_meta ) ? $previous_meta : array();
 		unset( $metadata['original_image'] );
-		$metadata['file']     = _wp_relative_upload_path( $restored );
+		$metadata['file']     = $restored_relative;
 		$metadata['width']    = (int) $dimensions[0];
 		$metadata['height']   = (int) $dimensions[1];
 		$metadata['sizes']    = array();
@@ -597,11 +598,12 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 			}
 		}
 
-		$restored_relative = substr( $restored, strlen( $root ) );
-		$cleanup_files     = array_merge( array( $restored_relative ), $thumbnail_files );
+		$cleanup_files = array_merge( array( $restored_relative ), $thumbnail_files );
+		// WordPress trims its configured path when saving attachment metadata, even when it is a symlink.
+		$wp_path = trailingslashit( wp_get_upload_dir()['basedir'] ) . $restored_relative;
 
 		global $wpdb;
-		if ( ! WpOperationLock::is_current() || ! WpOperationLock::guard_write( $wpdb->postmeta, static fn () => update_attached_file( $attachment_id, $restored ) ) ) {
+		if ( ! WpOperationLock::is_current() || ! WpOperationLock::guard_write( $wpdb->postmeta, static fn () => update_attached_file( $attachment_id, $wp_path ) ) ) {
 			WpVariantRetirement::schedule_removed_files( $cleanup_files );
 			return null;
 		}
@@ -730,18 +732,30 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 			if ( $filesystem->exists( $destination ) || is_link( $destination ) ) {
 				continue;
 			}
-			$saved  = WpRasterImage::save_with_quality( $editor, $destination, $target_mime, $settings->quality() );
-			$output = is_array( $saved ) ? ( $saved['path'] ?? '' ) : '';
-			if ( $output !== $destination ) {
-				if ( is_string( $output ) && pathinfo( $output, PATHINFO_FILENAME ) === pathinfo( $destination, PATHINFO_FILENAME )
-					&& dirname( $output ) === dirname( $destination ) && null !== $this->resolve_safe_upload_file( $output ) ) {
+			$stage  = trailingslashit( dirname( $destination ) ) . 'kilobyte-stage-' . wp_generate_uuid4() . '.' . $target_ext;
+			$output = '';
+			try {
+				$saved  = WpRasterImage::save_with_quality( $editor, $stage, $target_mime, $settings->quality() );
+				$output = is_array( $saved ) ? ( $saved['path'] ?? '' ) : '';
+				if ( $output !== $stage || $stage !== $this->resolve_safe_upload_file( $stage )
+					|| $stamp !== $this->source_stamp( $thumbnail ) || wp_get_image_mime( $stage ) !== $target_mime
+					|| ( $settings->skip_smaller() && wp_filesize( $stage ) >= wp_filesize( $thumbnail ) )
+					|| is_link( $destination ) || ! $filesystem->move( $stage, $destination )
+				) {
+					continue;
+				}
+			} finally {
+				unset( $editor );
+				if ( $filesystem->exists( $stage ) ) {
+					$filesystem->delete( $stage );
+				}
+				// Core may report a different extension when an editor filter changed the format.
+				if ( $output !== $stage && is_string( $output ) && '' !== $output
+					&& pathinfo( $output, PATHINFO_FILENAME ) === pathinfo( $stage, PATHINFO_FILENAME )
+					&& dirname( $output ) === dirname( $stage ) && $output === $this->resolve_safe_upload_file( $output )
+				) {
 					$filesystem->delete( $output );
 				}
-				continue;
-			}
-			if ( $stamp !== $this->source_stamp( $thumbnail ) || wp_get_image_mime( $destination ) !== $target_mime || ( $settings->skip_smaller() && wp_filesize( $destination ) >= wp_filesize( $thumbnail ) ) ) {
-				$filesystem->delete( $destination );
-				continue;
 			}
 
 			$variant_relative                        = substr( $destination, strlen( $root ) );
@@ -1142,7 +1156,7 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 		$directory  = trailingslashit( dirname( $file ) );
 		$work_dir   = $directory . 'kilobyte-work-' . wp_generate_uuid4();
 		$filesystem = WpLocalFilesystem::get();
-		if ( null === $root || 0 !== strpos( $directory, $root ) || ! $filesystem->mkdir( $work_dir, 0700 ) || realpath( $work_dir ) !== $work_dir ) {
+		if ( null === $root || ! $this->is_in_site_uploads( $directory, $root ) || ! $filesystem->mkdir( $work_dir, 0700 ) || realpath( $work_dir ) !== $work_dir ) {
 			return null;
 		}
 		$staging = trailingslashit( $work_dir );
@@ -1163,7 +1177,7 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 				return null;
 			}
 
-			$metadata['file']   = _wp_relative_upload_path( $file );
+			$metadata['file']   = substr( $file, strlen( $root ) );
 			$metadata['width']  = $size['width'];
 			$metadata['height'] = $size['height'];
 			$sizes              = $this->requested_thumbnail_sizes( $attachment_id, $metadata );
@@ -1484,12 +1498,27 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 			return null;
 		}
 
-		$root       = $this->uploads_root();
-		$file       = realpath( $path );
-		$filesystem = WpLocalFilesystem::get();
-		return ( null !== $root && false !== $file && 0 === strpos( $file, $root ) && $filesystem->is_file( $file ) )
-			? $file
-			: null;
+		$root = $this->uploads_root();
+		$file = realpath( $path );
+		if ( null === $root || false === $file || ! $this->is_in_site_uploads( $file, $root ) ) {
+			return null;
+		}
+		return WpLocalFilesystem::get()->is_file( $file ) ? $file : null;
+	}
+
+	/**
+	 * Check a canonical file or directory path against the current site's uploads root.
+	 * @param string $path Canonical path, with a trailing slash for directories.
+	 * @param string $root Canonical uploads root, with trailing slash.
+	 * @return bool
+	 */
+	private function is_in_site_uploads( string $path, string $root ): bool {
+		if ( 0 !== strpos( $path, $root ) ) {
+			return false;
+		}
+		// The primary site's uploads root also contains Core's sites/{id} directories.
+		return ! is_multisite() || ! is_main_network() || ! is_main_site()
+			|| ! preg_match( '~^sites/[0-9]+/~', wp_normalize_path( substr( $path, strlen( $root ) ) ) );
 	}
 
 	/**
@@ -1500,7 +1529,13 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 	public function uploads_root(): ?string {
 		$uploads = wp_get_upload_dir();
 		$root    = realpath( (string) $uploads['basedir'] );
-		return false === $root ? null : trailingslashit( $root );
+		if ( false === $root || ( is_multisite()
+			&& preg_match( '~/sites/([0-9]+)$~D', wp_normalize_path( $root ), $site )
+			&& get_current_blog_id() !== (int) $site[1]
+		) ) {
+			return null;
+		}
+		return trailingslashit( $root );
 	}
 
 	/**
@@ -1512,19 +1547,28 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 	 * @return bool
 	 */
 	private function publish_file( WP_Filesystem_Base $filesystem, string $source, string $destination ): bool {
+		$directory = trailingslashit( dirname( $destination ) );
+		if ( ! $filesystem->is_writable( $directory ) ) {
+			return false;
+		}
+
 		require_once ABSPATH . 'wp-admin/includes/file.php';
-		$stage = wp_tempnam( 'kilobyte', trailingslashit( dirname( $destination ) ) );
-		if ( ! is_string( $stage ) || '' === $stage ) {
+		$stage = wp_tempnam( 'kilobyte', $directory );
+		// wp_tempnam can return the proposed name even when it could not open the file.
+		if ( ! is_string( $stage ) || '' === $stage || ! $filesystem->is_file( $stage ) || is_link( $stage ) ) {
 			return false;
 		}
 
 		try {
 			$bytes = wp_filesize( $source );
-			return $bytes > 0
-				&& ! is_link( $destination )
-				&& $filesystem->copy( $source, $stage, true, defined( 'FS_CHMOD_FILE' ) ? FS_CHMOD_FILE : 0644 )
-				&& wp_filesize( $stage ) === $bytes
-				&& $filesystem->move( $stage, $destination );
+			if ( $bytes <= 0 || is_link( $destination ) ) {
+				return false;
+			}
+			// Core's direct adapter emits PHP warnings on write failure. Report the domain error instead.
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			$copied = @$filesystem->copy( $source, $stage, true, defined( 'FS_CHMOD_FILE' ) ? FS_CHMOD_FILE : 0644 );
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			return $copied && wp_filesize( $stage ) === $bytes && @$filesystem->move( $stage, $destination );
 		} finally {
 			if ( $filesystem->exists( $stage ) ) {
 				$filesystem->delete( $stage );

@@ -58,6 +58,17 @@ final class RegenerateThumbnailsTest extends LibraryTestCase {
 		$this->assertSame( $files, $this->files_in( $folder ), 'No new file may be written and the work folder must be gone.' );
 	}
 
+	public function test_regeneration_keeps_the_media_path_relative_with_symlinked_uploads(): void {
+		$id = $this->upload( Images::jpeg() );
+		$before = wp_get_attachment_metadata( $id );
+		$this->with_aliased_uploads(
+			function () use ( $id, $before ): void {
+				$this->assertRestOk( $this->regenerate( $id ) );
+				$this->assertSame( $before['file'], wp_get_attachment_metadata( $id )['file'] );
+			}
+		);
+	}
+
 	public function test_a_newly_registered_size_is_added(): void {
 		$id = $this->upload( Images::jpeg() );
 		add_image_size( 'kilobyte-test-banner', 200, 100, true );
