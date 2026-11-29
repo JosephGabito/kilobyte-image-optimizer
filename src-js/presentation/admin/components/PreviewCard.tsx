@@ -102,6 +102,7 @@ export function PreviewCard( {
 	const objectUrls = useRef< string[] >( [] );
 	const currentSettings = useRef( activeSettings );
 	const timerRef = useRef< number | null >( null );
+	const chooseMediaButton = useRef< HTMLButtonElement >( null );
 	currentSettings.current = activeSettings;
 	const previewIsCurrent = preview?.serverOnly || preview?.settingsKey === previewSettingsKey( activeSettings );
 	const siteCanEncode = outputMimes.length > 0;
@@ -360,6 +361,7 @@ export function PreviewCard( {
 		setOptimizedDone( false );
 		setSiteRejectedPreview( false );
 		setPreview( null );
+		chooseMediaButton.current?.focus();
 	};
 
 	useEffect( () => {
@@ -411,6 +413,7 @@ export function PreviewCard( {
 
 					<HStack spacing={ 2 } justify="flex-start" wrap>
 						<Button
+							ref={ chooseMediaButton }
 							variant="secondary"
 							size="compact"
 							icon={ media }
@@ -461,7 +464,7 @@ export function PreviewCard( {
 
 					{ preview && (
 						<VStack spacing={ 3 }>
-							<Grid columns={ 2 } gap={ 4 }>
+							<Grid className="kilobyte-io-preview-grid" columns={ 2 } gap={ 4 }>
 								<ToggleGroupControl
 									label={ __( 'Format', 'kilobyte-image-optimizer' ) }
 									value={ previewFormat }
@@ -514,14 +517,14 @@ export function PreviewCard( {
 								</ToggleGroupControl>
 							</Grid>
 
-							<Grid columns={ 2 } gap={ 4 }>
+							<Grid className="kilobyte-io-preview-grid" columns={ 2 } gap={ 4 }>
 								<Surface variant="secondary">
 									<VStack spacing={ 2 } style={ { padding: 12 } }>
 										<HStack justify="space-between">
 											<Text size={ 12 } weight={ 600 }>
 												{ __( 'Original', 'kilobyte-image-optimizer' ) }
 											</Text>
-											<Text size={ 12 } variant="muted">
+										<Text className="kilobyte-io-metric" size={ 12 } variant="muted">
 												{ preview.originalSize > 0
 													? formatBytes( preview.originalSize )
 													: '' }
@@ -554,7 +557,7 @@ export function PreviewCard( {
 													  )
 													: __( 'Optimized', 'kilobyte-image-optimizer' ) }
 											</Text>
-											<Text size={ 12 } weight={ 600 }>
+										<Text className="kilobyte-io-metric" size={ 12 } weight={ 600 }>
 												{ stage
 													? `${ elapsedSec.toFixed( 1 ) }s`
 													: preview.originalFormatKept

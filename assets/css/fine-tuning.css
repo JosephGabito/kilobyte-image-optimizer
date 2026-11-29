@@ -27,3 +27,20 @@ body.media_page_kilobyte-image-optimizer #kilobyte-io-root .components-tab-panel
 	padding: 0 24px;
 	border-bottom: 1px solid var(--wp-components-color-gray-200, #e0e0e0);
 }
+
+body.media_page_kilobyte-image-optimizer #kilobyte-io-root .kilobyte-io-metric {
+	font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 480px) {
+	body.media_page_kilobyte-image-optimizer #kilobyte-io-root .components-tab-panel__tabs {
+		flex-wrap: wrap;
+		padding-inline: 12px;
+	}
+}
+
+@media (max-width: 600px) {
+	body.media_page_kilobyte-image-optimizer #kilobyte-io-root .kilobyte-io-preview-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

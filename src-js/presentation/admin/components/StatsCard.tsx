@@ -1,3 +1,4 @@
+import { useEffect, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import {
 	Button,
@@ -21,6 +22,20 @@ interface StatsCardProps {
 }
 
 export function StatsCard( { stats, error, onRetry }: StatsCardProps ) {
+	const loading = ! stats && ! error;
+	const [ elapsedSeconds, setElapsedSeconds ] = useState( 0 );
+	useEffect( () => {
+		if ( ! loading ) {
+			setElapsedSeconds( 0 );
+			return;
+		}
+		const startedAt = Date.now();
+		const timer = window.setInterval( () => {
+			setElapsedSeconds( Math.floor( ( Date.now() - startedAt ) / 1000 ) );
+		}, 1000 );
+		return () => window.clearInterval( timer );
+	}, [ loading ] );
+
 	return (
 		<Card>
 			<CardBody>
@@ -38,10 +53,18 @@ export function StatsCard( { stats, error, onRetry }: StatsCardProps ) {
 				) : ! stats ? (
 					<HStack justify="center">
 						<Spinner />
-						<Text>{ __( 'Loading image totals...', 'kilobyte-image-optimizer' ) }</Text>
+						<Text role="status">{ __( 'Loading image totals...', 'kilobyte-image-optimizer' ) }</Text>
+						{ elapsedSeconds >= 2 && (
+							<Text className="kilobyte-io-metric" size={ 12 } variant="muted" aria-hidden="true">
+								{ sprintf(
+									/* translators: %d: Seconds spent waiting for image totals. */
+									__( '%ds elapsed', 'kilobyte-image-optimizer' ), elapsedSeconds
+								) }
+							</Text>
+						) }
 					</HStack>
 				) : (
-					<Grid columns={ 4 } gap={ 4 }>
+					<Grid className="kilobyte-io-metric" columns={ [ 2, 4 ] } gap={ 4 }>
 						<VStack spacing={ 1 }>
 							<Text size={ 12 } weight={ 500 } variant="muted">
 								{ __( 'Transfer savings', 'kilobyte-image-optimizer' ) }
