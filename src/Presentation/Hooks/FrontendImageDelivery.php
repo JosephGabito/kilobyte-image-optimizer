@@ -217,6 +217,10 @@ final class FrontendImageDelivery {
 			return $html;
 		}
 		if ( ! in_array( $host, array( wp_parse_url( home_url(), PHP_URL_HOST ), wp_parse_url( site_url(), PHP_URL_HOST ) ), true ) ) {
+			// Browsers can upgrade a plain img URL behind a TLS proxy and block an HTTP srcset.
+			if ( 'http' === $scheme && ! is_ssl() ) {
+				return $html;
+			}
 			/**
 			 * Allow a configured public uploads URL that serves the same files as the local uploads directory.
 			 *

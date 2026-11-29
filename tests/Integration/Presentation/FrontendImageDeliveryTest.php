@@ -347,7 +347,7 @@ final class FrontendImageDeliveryTest extends TestCase {
 		);
 	}
 
-	public function test_an_http_mirror_does_not_replace_an_https_or_scheme_relative_original(): void {
+	public function test_an_explicit_http_mirror_keeps_originals_when_wordpress_does_not_see_tls(): void {
 		$id   = $this->optimized_jpeg();
 		$base = 'http://media.example.net/uploads';
 		$this->use_mirrored_uploads( $base );
@@ -355,9 +355,14 @@ final class FrontendImageDeliveryTest extends TestCase {
 		add_filter( 'kilobyte_io_allow_external_upload_base_url', $allow, 10, 2 );
 		try {
 			$this->assertFalse( is_ssl() );
-			$src   = (string) wp_get_attachment_image_url( $id, 'full' );
-			$class = ' class="wp-image-' . $id . '"';
-			$this->assertStringContainsString( '<picture>', $this->deliver( '<img src="' . $src . '"' . $class . '>' ) );
+			$this->page_view();
+			foreach ( array( 'thumbnail', 'full' ) as $size ) {
+				$html = wp_get_attachment_image( $id, $size );
+				$this->assertStringContainsString( 'src="' . $base . '/', $html );
+				$this->assertStringNotContainsString( '<picture>', $html );
+			}
+			$src    = (string) wp_get_attachment_image_url( $id, 'full' );
+			$class  = ' class="wp-image-' . $id . '"';
 			$https  = set_url_scheme( $src, 'https' );
 			$images = array(
 				'<img src="' . $https . '"' . $class . '>',

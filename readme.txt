@@ -39,6 +39,8 @@ Themes and plugins that use standard WordPress attachment markup can use optimiz
 
 Tested behind a local caching reverse proxy with JPEG, WebP, and AVIF. Originals and optimized copies use separate URLs. A developer can enable a separate CDN hostname when it mirrors the local uploads directory, including the optimized copies.
 
+Kilobyte keeps the original markup when a separate uploads hostname is configured with an HTTP URL and WordPress does not detect HTTPS. HTTPS and scheme-relative uploads URLs can serve copies behind a TLS proxy.
+
 After Restore, cached pages can still point to an optimized copy. Clear affected widget, page, and CDN caches or extend copy retention to cover how long old markup can stay cached.
 
 == Installation ==
