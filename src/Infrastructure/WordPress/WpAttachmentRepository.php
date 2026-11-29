@@ -30,9 +30,12 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 	public const AUTO_PENDING          = '_kilobyte_io_auto_pending';
 	public const AUTO_ATTEMPTS         = '_kilobyte_io_auto_attempts';
 	public const NATIVE_PENDING        = '_kilobyte_io_native_pending';
+	public const NETWORK_COUNT_VERSION = 'kilobyte_io_network_count_version';
 
 	private const MAX_CLEANUP_REFERENCES = 10000;
 	private const COUNTER_WRITE_PENDING  = 'kilobyte_io_counter_write_pending';
+	private const LIBRARY_COUNT          = 'kilobyte_io_library_count';
+	private const LIBRARY_COUNT_VERSION  = 'kilobyte_io_library_count_version';
 
 	/** @var array<string, bool> Attachments Core is deleting in this request. */
 	private static array $deleting_images = array();
@@ -1430,7 +1433,8 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 						delete_option( self::RECONCILE_OPTION );
 					}
 				);
-				return $this->get_library_stats();
+					self::reset_library_count();
+					return $this->get_library_stats();
 			}
 		);
 	}
@@ -1441,9 +1445,7 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 	 * @return array<string, mixed>
 	 */
 	public function get_library_stats(): array {
-		$counts = (array) wp_count_attachments();
-		$total  = array_sum( array_intersect_key( $counts, array_flip( CompressionPolicy::SUPPORTED_SOURCE_MIMES ) ) );
-
+		$total           = $this->count_supported_attachments();
 		$counters        = $this->load_counters();
 		$pending_gifs    = $counters['original_format_count'] > 0 && ! $this->keeps_gif_format() ? $counters['original_format_count'] : 0;
 		$optimized_count = min( $total, max( 0, $counters['optimized_count'] - $pending_gifs ) );
@@ -1464,6 +1466,53 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 			'restorable_count' => $counters['restorable_count'],
 			'needs_reconcile'  => (bool) get_option( self::RECONCILE_OPTION ) || (bool) get_option( self::COUNTER_WRITE_PENDING ),
 		);
+	}
+
+	/**
+	 * Invalidate the site count after WordPress changes an attachment.
+	 * @param int      $id   Post ID.
+	 * @param \WP_Post $post Changed post.
+	 * @return void
+	 */
+	public static function invalidate_library_count( int $id, \WP_Post $post ): void {
+		if ( $id > 0 && 'attachment' === $post->post_type ) {
+			self::reset_library_count();
+		}
+	}
+
+	/** Forget the cached total after activation, changes to the library, or a manual reconcile. */
+	public static function reset_library_count(): void {
+		update_option( self::LIBRARY_COUNT_VERSION, wp_generate_uuid4(), false );
+		wp_cache_delete( 'attachments', 'counts' );
+	}
+
+	/** @return int Site-wide number of supported images. */
+	private function count_supported_attachments(): int {
+		// Honor integrations that filter WordPress's counts for each request.
+		$cacheable = ! has_filter( 'wp_count_attachments' );
+		$version   = $cacheable ? array(
+			get_option( self::LIBRARY_COUNT_VERSION, '' ),
+			is_multisite() ? get_site_option( self::NETWORK_COUNT_VERSION, '' ) : '',
+		) : array();
+		$cached    = $cacheable ? get_transient( self::LIBRARY_COUNT ) : false;
+		if ( is_array( $cached ) && ( $cached['version'] ?? null ) === $version && isset( $cached['count'] ) ) {
+			return (int) $cached['count'];
+		}
+
+		$counts = (array) wp_count_attachments();
+		$total  = (int) array_sum( array_intersect_key( $counts, array_flip( CompressionPolicy::SUPPORTED_SOURCE_MIMES ) ) );
+		if ( $cacheable ) {
+			// If the library changed during the count, the next request ignores this version.
+			set_transient(
+				self::LIBRARY_COUNT,
+				array(
+					'version' => $version,
+					'count'   => $total,
+				),
+				HOUR_IN_SECONDS
+			);
+		}
+		return $total;
 	}
 
 	/**

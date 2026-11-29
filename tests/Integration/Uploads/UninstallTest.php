@@ -82,4 +82,39 @@ final class UninstallTest extends UploadTestCase {
 		$this->assertFalse( get_option( 'kilobyte_io_settings' ) );
 		$this->assertNotFalse( wp_next_scheduled( AutomaticUploadOptimization::EVENT ), 'The worker stays scheduled when WordPress could not remove it.' );
 	}
+
+	/**
+	 * @dataProvider network_sizes
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 * @param bool $large Whether Core considers the network too large to sweep.
+	 */
+	public function test_uninstall_cleans_up_subsites_only_on_a_small_network( bool $large ): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Network uninstall needs a multisite run.' );
+		}
+		$site = (int) self::factory()->blog->create();
+		$this->set_preferences( array( 'format' => 'webp' ) );
+		switch_to_blog( $site );
+		kilobyte_io_activate();
+		$this->upload( Images::jpeg() );
+		restore_current_blog();
+		add_filter( 'wp_is_large_network', static fn (): bool => $large );
+
+		define( 'WP_UNINSTALL_PLUGIN', 'kilobyte-image-optimizer/kilobyte-image-optimizer.php' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WordPress defines this before it loads uninstall.php.
+		require dirname( __DIR__, 3 ) . '/uninstall.php';
+
+		$this->assertFalse( get_option( 'kilobyte_io_settings' ) );
+		switch_to_blog( $site );
+		$has_settings = false !== get_option( 'kilobyte_io_settings' );
+		$has_worker   = false !== wp_next_scheduled( AutomaticUploadOptimization::EVENT );
+		restore_current_blog();
+		$this->assertSame( $large, $has_settings );
+		$this->assertSame( $large, $has_worker );
+	}
+
+	/** @return array<string, array{bool}> */
+	public function network_sizes(): array {
+		return array( 'small network' => array( false ), 'large network' => array( true ) );
+	}
 }

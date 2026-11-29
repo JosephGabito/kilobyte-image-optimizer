@@ -11,19 +11,22 @@ namespace Kilobyte\ImageOptimizer\Infrastructure\WordPress;
 /** Keeps network plugin operations scoped to the owning site's options and cron. */
 final class WpSiteScope {
 
+	private const NETWORK_CLEANUP_SECONDS = 5;
+
 	/**
-	 * Visit the current site or all network sites in bounded pages.
+	 * Visit the current site, or clean up a small network within a time budget.
 	 * @param callable $operation  Site-level work.
 	 * @param int|null $network_id Network ID, zero for all networks, or null for the current site.
 	 * @return void
 	 */
 	public static function run( callable $operation, ?int $network_id = null ): void {
-		if ( null === $network_id || ! is_multisite() ) {
+		if ( null === $network_id || ! is_multisite() || wp_is_large_network( 'sites', $network_id ) ) {
 			$operation();
 			return;
 		}
 
-		$offset = 0;
+		$deadline = microtime( true ) + self::NETWORK_CLEANUP_SECONDS;
+		$offset   = 0;
 		do {
 			$site_ids = get_sites(
 				array(
@@ -37,6 +40,9 @@ final class WpSiteScope {
 				)
 			);
 			foreach ( $site_ids as $site_id ) {
+				if ( microtime( true ) >= $deadline ) {
+					return;
+				}
 				switch_to_blog( (int) $site_id );
 				try {
 					$operation();
@@ -46,6 +52,6 @@ final class WpSiteScope {
 			}
 			$count   = count( $site_ids );
 			$offset += $count;
-		} while ( 100 === $count );
+		} while ( 100 === $count && microtime( true ) < $deadline );
 	}
 }

@@ -172,13 +172,13 @@ add_action( 'plugins_loaded', 'kilobyte_io_bootstrap' );
  */
 function kilobyte_io_activate( bool $network_wide = false ): void {
 	( new OptionSettingsRepository() )->ensure_defaults();
-	WpSiteScope::run(
-		static function (): void {
-			AutomaticUploadOptimization::resume_if_needed( true );
-			WpVariantRetirement::resume_if_needed( true );
-		},
-		$network_wide ? get_current_network_id() : null
-	);
+	WpAttachmentRepository::reset_library_count();
+	if ( $network_wide && is_multisite() ) {
+		update_site_option( WpAttachmentRepository::NETWORK_COUNT_VERSION, wp_generate_uuid4() );
+	}
+	// On network activation, other sites resume their stored work at admin_init.
+	AutomaticUploadOptimization::resume_if_needed( true );
+	WpVariantRetirement::resume_if_needed( true );
 }
 register_activation_hook( __FILE__, 'kilobyte_io_activate' );
 
@@ -212,6 +212,9 @@ register_deactivation_hook( __FILE__, 'kilobyte_io_deactivate' );
  * @return array<int, string>
  */
 function kilobyte_io_plugin_action_links( array $links ): array {
+	if ( ! current_user_can( 'upload_files' ) ) {
+		return $links;
+	}
 	$url = admin_url( 'upload.php?page=' . OptimizerAdminPage::PAGE_SLUG );
 	array_unshift(
 		$links,
@@ -224,3 +227,4 @@ function kilobyte_io_plugin_action_links( array $links ): array {
 	return $links;
 }
 add_filter( 'plugin_action_links_' . plugin_basename( __FILE__ ), 'kilobyte_io_plugin_action_links' );
+add_filter( 'network_admin_plugin_action_links_' . plugin_basename( __FILE__ ), 'kilobyte_io_plugin_action_links' );

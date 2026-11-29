@@ -35,11 +35,16 @@ function kilobyte_io_uninstall(): void {
 		} finally {
 			delete_option( 'kilobyte_io_resume_cleanup' );
 			delete_option( 'kilobyte_io_settings' );
+			delete_transient( 'kilobyte_io_library_count' );
+			delete_option( 'kilobyte_io_library_count_version' );
 		}
 	};
 
-	// Deleting the plugin removes its files for every site in the installation.
+	// Try cleanup across the installation within the network time budget.
 	WpSiteScope::run( $clean_site, 0 );
+	if ( is_multisite() ) {
+		delete_site_option( 'kilobyte_io_network_count_version' );
+	}
 }
 
 kilobyte_io_uninstall();

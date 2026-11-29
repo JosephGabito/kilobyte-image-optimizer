@@ -159,6 +159,7 @@ final class MediaHooks {
 		add_filter( 'pre_delete_attachment', array( $this, 'before_delete_attachment' ), PHP_INT_MAX, 2 );
 		add_action( 'delete_post', array( $this, 'finish_delete_attachment' ), PHP_INT_MAX, 1 );
 		add_action( 'deleted_post', array( $this, 'after_delete_attachment' ), 10, 2 );
+		add_action( 'clean_post_cache', array( WpAttachmentRepository::class, 'invalidate_library_count' ), 10, 2 );
 		add_filter( 'wp_generate_attachment_metadata', array( $this, 'maybe_server_fallback_on_upload' ), 20, 3 );
 		add_filter( 'manage_media_columns', array( $this, 'add_media_column' ) );
 		add_action( 'manage_media_custom_column', array( $this, 'render_media_column' ), 10, 2 );

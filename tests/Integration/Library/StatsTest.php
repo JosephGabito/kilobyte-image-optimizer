@@ -40,6 +40,44 @@ final class StatsTest extends LibraryTestCase {
 		);
 	}
 
+	public function test_the_library_total_reuses_a_saved_count_until_attachments_change(): void {
+		global $wpdb;
+		$id = $this->upload( Images::jpeg() );
+		$this->assertSame( 1, $this->stats()['total_images'] );
+		wp_cache_delete( 'attachments', 'counts' );
+		$reads = 0;
+		$observe = static function ( string $sql ) use ( &$reads, $wpdb ): string {
+			if ( 0 === strpos( $sql, 'SELECT post_mime_type, COUNT( * ) AS num_posts FROM ' . $wpdb->posts ) ) {
+				++$reads;
+			}
+			return $sql;
+		};
+		add_filter( 'query', $observe );
+		try {
+			$this->assertSame( 1, $this->stats()['total_images'] );
+			$this->assertSame( 0, $reads );
+			$this->upload( Images::jpeg() );
+			$this->assertSame( 2, $this->stats()['total_images'] );
+			$this->assertSame( 1, $reads );
+			$this->assertNotFalse( wp_delete_attachment( $id, true ) );
+			$this->assertSame( 1, $this->stats()['total_images'] );
+		} finally {
+			remove_filter( 'query', $observe );
+		}
+	}
+
+	public function test_integrations_can_filter_the_image_count_for_each_request(): void {
+		$this->assertSame( 0, $this->stats()['total_images'] );
+		$adjust = static fn (): object => (object) array( 'image/jpeg' => 7 );
+		add_filter( 'wp_count_attachments', $adjust );
+		try {
+			$this->assertSame( 7, $this->stats()['total_images'] );
+		} finally {
+			remove_filter( 'wp_count_attachments', $adjust );
+		}
+		$this->assertSame( 0, $this->stats()['total_images'] );
+	}
+
 	public function test_optimizing_an_image_adds_its_sizes_to_the_totals(): void {
 		$this->upload( Images::png( 64, 64 ) );
 		$id            = $this->upload( Images::jpeg() );

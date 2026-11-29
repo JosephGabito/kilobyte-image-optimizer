@@ -33,17 +33,32 @@ final class NetworkLifecycleTest extends UploadTestCase {
 		$this->other_site = (int) self::factory()->blog->create();
 	}
 
-	public function test_network_activation_restarts_lost_workers_on_every_site(): void {
+	public function test_network_activation_restarts_the_current_site_and_subsites_resume_on_visit(): void {
 		$this->queue_an_upload_and_lose_the_worker( get_current_blog_id() );
 		$this->queue_an_upload_and_lose_the_worker( $this->other_site );
 
+		$switches = 0;
+		$observe  = static function () use ( &$switches ): void {
+			++$switches;
+		};
+		add_action( 'switch_blog', $observe );
 		kilobyte_io_activate( true );
+		remove_action( 'switch_blog', $observe );
 
+		$this->assertSame( 0, $switches, 'Activation must not iterate over subsites.' );
 		$this->assertNotNull( $this->seconds_until_worker_runs(), 'The main site must get its worker back.' );
 		switch_to_blog( $this->other_site );
-		$scheduled = $this->seconds_until_worker_runs();
-		restore_current_blog();
-		$this->assertNotNull( $scheduled, 'The second site must get its worker back.' );
+		try {
+			$this->assertNull( $this->seconds_until_worker_runs() );
+			// Core also uses admin_init to send headers. Run the plugin's callback only.
+			$recover = array( AutomaticUploadOptimization::class, 'resume_if_needed' );
+			$this->assertSame( 10, has_action( 'admin_init', $recover ) );
+			call_user_func( $recover );
+			$scheduled = $this->seconds_until_worker_runs();
+		} finally {
+			restore_current_blog();
+		}
+		$this->assertNotNull( $scheduled, 'The second site must get its worker back on its own admin visit.' );
 	}
 
 	public function test_network_deactivation_stops_the_worker_on_every_site(): void {
@@ -59,6 +74,23 @@ final class NetworkLifecycleTest extends UploadTestCase {
 		$scheduled = $this->seconds_until_worker_runs();
 		restore_current_blog();
 		$this->assertNull( $scheduled );
+	}
+
+	public function test_large_network_deactivation_does_not_visit_subsites(): void {
+		$this->upload( Images::jpeg() );
+		switch_to_blog( $this->other_site );
+		$this->upload( Images::jpeg() );
+		restore_current_blog();
+
+		add_filter( 'wp_is_large_network', '__return_true' );
+		kilobyte_io_deactivate( true );
+		remove_filter( 'wp_is_large_network', '__return_true' );
+
+		$this->assertNull( $this->seconds_until_worker_runs() );
+		switch_to_blog( $this->other_site );
+		$scheduled = $this->seconds_until_worker_runs();
+		restore_current_blog();
+		$this->assertNotNull( $scheduled, 'The large-network path must leave remote site state alone.' );
 	}
 
 	/**

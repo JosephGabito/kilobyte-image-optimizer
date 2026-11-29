@@ -206,9 +206,22 @@ final class AdminScreensTest extends TestCase {
 	}
 
 	public function test_the_plugins_list_links_to_the_optimization_screen_first(): void {
+		$this->sign_in_as( 'administrator' );
 		$links = apply_filters( 'plugin_action_links_' . plugin_basename( KILOBYTE_IO_FILE ), array( '<a href="#">Deactivate</a>' ) );
 
 		$this->assertSame( array( '<a href="' . self::OPTIMIZER . '">Optimize images</a>', '<a href="#">Deactivate</a>' ), $links );
+	}
+
+	public function test_the_network_plugins_list_links_to_site_media_optimization(): void {
+		$this->sign_in_as( 'administrator' );
+		$links = apply_filters( 'network_admin_plugin_action_links_' . plugin_basename( KILOBYTE_IO_FILE ), array() );
+		$this->assertSame( array( '<a href="' . self::OPTIMIZER . '">Optimize images</a>' ), $links );
+	}
+
+	public function test_plugin_action_links_stay_hidden_without_media_permissions(): void {
+		$this->sign_in_as( 'subscriber' );
+		$this->assertSame( array(), apply_filters( 'network_admin_plugin_action_links_' . plugin_basename( KILOBYTE_IO_FILE ), array() ) );
+		$this->assertSame( array(), apply_filters( 'plugin_action_links_' . plugin_basename( KILOBYTE_IO_FILE ), array() ) );
 	}
 
 	public function test_front_end_images_get_async_decoding_when_the_web_vitals_hints_are_on(): void {
