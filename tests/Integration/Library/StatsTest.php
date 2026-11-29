@@ -78,6 +78,72 @@ final class StatsTest extends LibraryTestCase {
 		$this->assertSame( 0, $this->stats()['total_images'] );
 	}
 
+	public function test_a_batch_of_attachment_changes_invalidates_counts_once_at_shutdown(): void {
+		$first   = $this->upload( Images::jpeg() );
+		$second  = $this->upload( Images::jpeg() );
+		$version = 'kilobyte_io_library_count_version';
+		$this->assertSame( 2, $this->stats()['total_images'] );
+
+		$writes  = 0;
+		$observe = static function () use ( &$writes ): void {
+			++$writes;
+		};
+		add_action( 'update_option_' . $version, $observe );
+		try {
+			wp_update_post( array( 'ID' => $first, 'post_title' => 'New title' ) );
+			// Another request can cache the count it sees before the writer finishes.
+			set_transient(
+				'kilobyte_io_library_count',
+				array(
+					'version' => array( get_option( $version ), is_multisite() ? get_site_option( WpAttachmentRepository::NETWORK_COUNT_VERSION, '' ) : '' ),
+					'count'   => 2,
+				),
+				HOUR_IN_SECONDS
+			);
+			wp_delete_attachment( $second, true );
+			wp_update_post( array( 'ID' => $first, 'post_excerpt' => 'New caption' ) );
+			$this->assertSame( 0, $writes, 'A write in the middle of the batch could leave its interim count cached.' );
+			$flush = array( WpAttachmentRepository::class, 'flush_library_counts' );
+			$this->assertNotFalse( has_action( 'shutdown', $flush ) );
+			call_user_func( $flush );
+			$this->assertSame( 1, $writes );
+			$this->assertSame( 1, $this->stats()['total_images'] );
+			$this->assertSame( 1, $writes );
+		} finally {
+			remove_action( 'update_option_' . $version, $observe );
+		}
+	}
+
+	public function test_a_batch_invalidates_each_changed_site_and_restores_the_invoking_site(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Per-site invalidation needs a multisite run.' );
+		}
+		$current_site = get_current_blog_id();
+		$other_site   = (int) self::factory()->blog->create();
+		$version      = 'kilobyte_io_library_count_version';
+		update_blog_option( $current_site, $version, 'current-generation' );
+		update_blog_option( $other_site, $version, 'other-generation' );
+		$writes       = array();
+		$observe      = static function () use ( &$writes ): void {
+			$writes[] = get_current_blog_id();
+		};
+		add_action( 'update_option_' . $version, $observe );
+		try {
+			self::factory()->attachment->create_many( 2, array( 'post_mime_type' => 'image/jpeg' ) );
+			switch_to_blog( $other_site );
+			try {
+				self::factory()->attachment->create_many( 2, array( 'post_mime_type' => 'image/jpeg' ) );
+			} finally {
+				restore_current_blog();
+			}
+			WpAttachmentRepository::flush_library_counts();
+			$this->assertSame( array( $current_site, $other_site ), $writes );
+			$this->assertSame( $current_site, get_current_blog_id() );
+		} finally {
+			remove_action( 'update_option_' . $version, $observe );
+		}
+	}
+
 	public function test_optimizing_an_image_adds_its_sizes_to_the_totals(): void {
 		$this->upload( Images::png( 64, 64 ) );
 		$id            = $this->upload( Images::jpeg() );

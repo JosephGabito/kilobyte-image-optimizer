@@ -50,6 +50,8 @@ abstract class TestCase extends \WP_UnitTestCase {
 	 * @return void
 	 */
 	public function tear_down(): void {
+		// PHPUnit runs many simulated requests in one PHP process.
+		WpAttachmentRepository::flush_library_counts();
 		foreach ( $this->other_requests as $connection ) {
 			$connection->close();
 		}

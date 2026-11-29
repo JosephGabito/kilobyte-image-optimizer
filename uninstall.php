@@ -14,6 +14,7 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 require_once __DIR__ . '/src/Infrastructure/WordPress/WpRemovedVariantQueue.php';
 require_once __DIR__ . '/src/Infrastructure/WordPress/WpSiteScope.php';
 
+use Kilobyte\ImageOptimizer\Infrastructure\WordPress\WpAttachmentRepository;
 use Kilobyte\ImageOptimizer\Infrastructure\WordPress\WpRemovedVariantQueue;
 use Kilobyte\ImageOptimizer\Infrastructure\WordPress\WpSiteScope;
 
@@ -23,6 +24,9 @@ use Kilobyte\ImageOptimizer\Infrastructure\WordPress\WpSiteScope;
  * @return void
  */
 function kilobyte_io_uninstall(): void {
+	// A count invalidation queued earlier in this request must not recreate the options.
+	remove_action( 'shutdown', array( WpAttachmentRepository::class, 'flush_library_counts' ), PHP_INT_MAX );
+
 	$clean_site = static function (): void {
 		// Keep the state needed by retained optimization records and their files.
 		try {

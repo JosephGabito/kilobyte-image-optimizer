@@ -43,6 +43,9 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 	/** @var array<int, bool> Sites with a stats write in progress in this request. */
 	private static array $active_stats_writes = array();
 
+	/** @var array<int, true> Sites whose attachment count changed in this request. */
+	private static array $dirty_library_counts = array();
+
 	/** @var int Maximum GIF data read for delivery across this request. */
 	private int $gif_delivery_bytes_left = WpRasterImage::MAX_BYTES;
 
@@ -1433,8 +1436,8 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 						delete_option( self::RECONCILE_OPTION );
 					}
 				);
-					self::reset_library_count();
-					return $this->get_library_stats();
+				self::reset_library_count();
+				return $this->get_library_stats();
 			}
 		);
 	}
@@ -1469,25 +1472,51 @@ final class WpAttachmentRepository implements AttachmentRepositoryInterface {
 	}
 
 	/**
-	 * Invalidate the site count after WordPress changes an attachment.
+	 * Mark the cached total dirty after WordPress changes an attachment.
 	 * @param int      $id   Post ID.
 	 * @param \WP_Post $post Changed post.
 	 * @return void
 	 */
 	public static function invalidate_library_count( int $id, \WP_Post $post ): void {
 		if ( $id > 0 && 'attachment' === $post->post_type ) {
-			self::reset_library_count();
+			self::$dirty_library_counts[ get_current_blog_id() ] = true;
+			wp_cache_delete( 'attachments', 'counts' );
 		}
 	}
 
-	/** Forget the cached total after activation, changes to the library, or a manual reconcile. */
+	/** Publish one new count version per modified site after the request's changes. */
+	public static function flush_library_counts(): void {
+		$current_site = get_current_blog_id();
+		foreach ( array_keys( self::$dirty_library_counts ) as $site_id ) {
+			if ( $site_id === $current_site ) {
+				self::reset_library_count();
+				continue;
+			}
+			if ( ! get_site( $site_id ) ) {
+				unset( self::$dirty_library_counts[ $site_id ] );
+				continue;
+			}
+			switch_to_blog( $site_id );
+			try {
+				self::reset_library_count();
+			} finally {
+				restore_current_blog();
+			}
+		}
+	}
+
+	/** Forget the cached total immediately when activation, reconciliation, or a read needs it. */
 	public static function reset_library_count(): void {
-		update_option( self::LIBRARY_COUNT_VERSION, wp_generate_uuid4(), false );
+		unset( self::$dirty_library_counts[ get_current_blog_id() ] );
 		wp_cache_delete( 'attachments', 'counts' );
+		update_option( self::LIBRARY_COUNT_VERSION, wp_generate_uuid4(), false );
 	}
 
 	/** @return int Site-wide number of supported images. */
 	private function count_supported_attachments(): int {
+		if ( isset( self::$dirty_library_counts[ get_current_blog_id() ] ) ) {
+			self::reset_library_count();
+		}
 		// Honor integrations that filter WordPress's counts for each request.
 		$cacheable = ! has_filter( 'wp_count_attachments' );
 		$version   = $cacheable ? array(
