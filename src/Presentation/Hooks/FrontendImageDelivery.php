@@ -103,9 +103,22 @@ final class FrontendImageDelivery {
 
 		$uploads = wp_get_upload_dir();
 		$base    = untrailingslashit( $uploads['baseurl'] ?? '' ) . '/';
-		$host    = wp_parse_url( $base, PHP_URL_HOST );
-		if ( ! $host || ! in_array( $host, array( wp_parse_url( home_url(), PHP_URL_HOST ), wp_parse_url( site_url(), PHP_URL_HOST ) ), true ) ) {
+		$url     = wp_parse_url( $base );
+		$host    = $url['host'] ?? '';
+		$scheme  = strtolower( $url['scheme'] ?? '' );
+		if ( '' === $host || ! in_array( $scheme, array( '', 'http', 'https' ), true ) || isset( $url['user'] ) || isset( $url['query'] ) || isset( $url['fragment'] ) ) {
 			return $html;
+		}
+		if ( ! in_array( $host, array( wp_parse_url( home_url(), PHP_URL_HOST ), wp_parse_url( site_url(), PHP_URL_HOST ) ), true ) ) {
+			/**
+			 * Allow a configured public uploads URL that serves the same files as the local uploads directory.
+			 *
+			 * @param bool   $allow Whether the configured external uploads URL can serve local copies.
+			 * @param string $base  The configured uploads URL with a trailing slash.
+			 */
+			if ( true !== apply_filters( 'kilobyte_io_allow_external_upload_base_url', false, $base ) ) {
+				return $html;
+			}
 		}
 
 		$attributes = '(?:[^<>"\']++|"[^"]*+"|\'[^\']*+\')*+';
@@ -116,12 +129,19 @@ final class FrontendImageDelivery {
 			return $html;
 		}
 
-		$images  = array();
-		$ids     = array();
-		$site_id = get_current_blog_id();
+		$images           = array();
+		$ids              = array();
+		$site_id          = get_current_blog_id();
+		$variable_product = ( $GLOBALS['product'] ?? null ) instanceof \WC_Product_Variable;
 		foreach ( $matches[0] as list( $image, $offset ) ) {
 			$tag = new WP_HTML_Tag_Processor( $image );
-			if ( ! $tag->next_tag( 'IMG' ) || null !== $tag->get_attribute( 'data-wp-on--load' ) ) {
+			if ( ! $tag->next_tag( 'IMG' ) || null !== $tag->get_attribute( 'data-wp-on--load' )
+				|| null !== $tag->get_attribute( 'data-wp-bind--src' ) || null !== $tag->get_attribute( 'data-wp-bind--srcset' )
+			) {
+				continue;
+			}
+			// WooCommerce changes the main image in place when a shopper selects a variation.
+			if ( $variable_product && $tag->has_class( 'wp-post-image' ) && null !== $tag->get_attribute( 'data-large_image' ) ) {
 				continue;
 			}
 

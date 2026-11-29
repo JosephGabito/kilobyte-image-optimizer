@@ -158,11 +158,68 @@ final class FrontendImageDeliveryTest extends TestCase {
 		$this->assertSame( $img, $this->deliver( $img ) );
 	}
 
+	public function test_sources_managed_by_the_wordpress_interactivity_api_are_left_alone(): void {
+		$id  = $this->optimized_jpeg();
+		$img = '<img src="' . wp_get_attachment_url( $id ) . '" class="wp-image-' . $id . '"';
+		foreach ( array( 'src', 'srcset' ) as $attribute ) {
+			$bound = $img . ' data-wp-bind--' . $attribute . '="state.image">';
+			$this->assertSame( $bound, $this->deliver( $bound ) );
+		}
+	}
+
 	public function test_an_image_hosted_on_another_site_is_left_alone(): void {
 		$id  = $this->optimized_jpeg();
 		$img = '<img src="https://other.example.net/wp-content/uploads/photo.jpg" class="wp-image-' . $id . '">';
 
 		$this->assertSame( $img, $this->deliver( $img ) );
+	}
+
+	public function test_woocommerce_can_change_the_main_variable_product_image_without_a_stale_picture_source(): void {
+		$id          = $this->optimized_jpeg();
+		$url         = wp_get_attachment_url( $id );
+		$main        = '<img src="' . $url . '" class="wp-image-' . $id . ' wp-post-image" data-large_image="' . $url . '">';
+		$slide       = '<img src="' . $url . '" class="wp-image-' . $id . '" data-large_image="' . $url . '">';
+		$had_product = array_key_exists( 'product', $GLOBALS );
+		$old_product = $GLOBALS['product'] ?? null;
+		if ( ! class_exists( 'WC_Product_Variable', false ) ) {
+			class_alias( get_class( new class() {} ), 'WC_Product_Variable' );
+		}
+		$GLOBALS['product'] = new \WC_Product_Variable();
+		try {
+			$this->assertSame( $main, $this->deliver( $main ) );
+			$this->assertStringContainsString( '<picture>', $this->deliver( $slide ) );
+		} finally {
+			if ( $had_product ) {
+				$GLOBALS['product'] = $old_product;
+			} else {
+				unset( $GLOBALS['product'] );
+			}
+		}
+		$this->assertStringContainsString( '<picture>', $this->deliver( $main ) );
+	}
+
+	public function test_a_trusted_uploads_host_can_serve_the_same_local_variants(): void {
+		$id       = $this->optimized_jpeg();
+		$original = wp_get_attachment_url( $id );
+		$base     = 'https://media.example.net';
+		$this->upload_dir_filters[] = $rewrite = static function ( array $uploads ) use ( $base ): array {
+			$uploads['baseurl'] = $base . wp_parse_url( $uploads['baseurl'], PHP_URL_PATH );
+			$uploads['url']     = $uploads['baseurl'] . $uploads['subdir'];
+			return $uploads;
+		};
+		add_filter( 'upload_dir', $rewrite );
+		$cdn_img = '<img src="' . wp_get_attachment_url( $id ) . '" class="wp-image-' . $id . '">';
+		$this->assertSame( $cdn_img, $this->deliver( $cdn_img ) );
+
+		$allow = static fn ( bool $same_host, string $url ): bool => 'media.example.net' === wp_parse_url( $url, PHP_URL_HOST );
+		add_filter( 'kilobyte_io_allow_external_upload_base_url', $allow, 10, 2 );
+		try {
+			$this->assertStringContainsString( '<picture><source type="image/webp" srcset="' . $base . '/', $this->deliver( $cdn_img ) );
+			$unmapped = '<img src="' . $original . '" class="wp-image-' . $id . '">';
+			$this->assertSame( $unmapped, $this->deliver( $unmapped ) );
+		} finally {
+			remove_filter( 'kilobyte_io_allow_external_upload_base_url', $allow, 10 );
+		}
 	}
 
 	public function test_an_image_without_an_attachment_id_is_left_alone(): void {
