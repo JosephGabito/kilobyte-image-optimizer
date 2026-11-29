@@ -10,12 +10,21 @@ declare(strict_types=1);
 namespace Kilobyte\ImageOptimizer\Presentation\Hooks;
 
 use Kilobyte\ImageOptimizer\Infrastructure\WordPress\WpAttachmentRepository;
+use Kilobyte\ImageOptimizer\Infrastructure\WordPress\WpOptionalFilter;
 use WP_HTML_Tag_Processor;
 
 /**
  * Adds picture sources for local attachments whose variants are available.
  */
 final class FrontendImageDelivery {
+
+	/** @var bool Core is rendering a Gallery that needs its original image markup. */
+	private static bool $preserve_gallery_markup = false;
+
+	private const WOO_GALLERY_HERO = 'data-kilobyte-gallery-hero';
+
+	/** @var int Open classic WooCommerce product image templates. */
+	private static int $woo_gallery_depth = 0;
 
 	/** @var WpAttachmentRepository */
 	private WpAttachmentRepository $attachments;
@@ -49,6 +58,43 @@ final class FrontendImageDelivery {
 		add_filter( 'the_content', array( $this, 'wrap_content_images' ), 20 );
 		add_filter( 'wp_get_attachment_image', array( $this, 'wrap_attachment_image' ), 20, 2 );
 		add_filter( 'post_thumbnail_html', array( $this, 'wrap_thumbnail' ), 20, 3 );
+		add_filter( 'register_block_type_args', array( self::class, 'defer_dynamic_gallery_delivery' ), 20, 2 );
+		add_action( 'woocommerce_before_template_part', array( self::class, 'enter_woo_gallery_template' ), PHP_INT_MAX );
+		add_action( 'woocommerce_after_template_part', array( self::class, 'leave_woo_gallery_template' ), PHP_INT_MIN );
+		add_filter( 'woocommerce_gallery_image_html_attachment_image_params', array( self::class, 'mark_variable_gallery_hero' ), PHP_INT_MAX, 4 );
+		add_filter( 'woocommerce_available_variation', array( $this, 'wrap_replacement_gallery' ), 20 );
+	}
+
+	/**
+	 * Preserve Core's image markup while it builds a cropped or lightbox Gallery.
+	 *
+	 * @param array<string, mixed> $args Block registration arguments.
+	 * @param string               $name Registered block name.
+	 * @return array<string, mixed>
+	 */
+	public static function defer_dynamic_gallery_delivery( array $args, string $name ): array {
+		if ( 'core/gallery' !== $name || ! is_callable( $args['render_callback'] ?? null ) ) {
+			return $args;
+		}
+
+		$render                  = $args['render_callback'];
+		$args['render_callback'] = static function ( ...$render_args ) use ( $render ) {
+			$attributes = $render_args[0] ?? array();
+			$previous   = self::$preserve_gallery_markup;
+			if ( ! empty( $attributes['dynamicContent'] ) ) {
+				$link_to                       = $attributes['linkTo'] ?? 'none';
+				$settings                      = 'none' === $link_to && function_exists( 'block_core_image_get_lightbox_settings' )
+					? block_core_image_get_lightbox_settings( array() )
+					: null;
+				self::$preserve_gallery_markup = $previous || ( $attributes['imageCrop'] ?? true ) || 'lightbox' === $link_to || true === ( $settings['enabled'] ?? false );
+			}
+			try {
+				return $render( ...$render_args );
+			} finally {
+				self::$preserve_gallery_markup = $previous;
+			}
+		};
+		return $args;
 	}
 
 	/**
@@ -69,7 +115,67 @@ final class FrontendImageDelivery {
 	 * @return string
 	 */
 	public function wrap_attachment_image( string $html, int $attachment_id ): string {
+		if ( self::$preserve_gallery_markup ) {
+			return $html;
+		}
+		// A theme can render the mutable main slot without calling WooCommerce's image helper.
+		if ( self::$woo_gallery_depth > 0 && ( $GLOBALS['product'] ?? null ) instanceof \WC_Product_Variable ) {
+			$tag = new WP_HTML_Tag_Processor( $html );
+			if ( $tag->next_tag( 'IMG' ) && $tag->has_class( 'wp-post-image' ) ) {
+				$tag->set_attribute( self::WOO_GALLERY_HERO, (string) $attachment_id );
+				return $tag->get_updated_html();
+			}
+		}
 		return $this->wrap_images( $html, $attachment_id );
+	}
+
+	/**
+	 * @param string $template WooCommerce template being opened.
+	 * @return void
+	 */
+	public static function enter_woo_gallery_template( string $template ): void {
+		if ( 'single-product/product-image.php' === $template ) {
+			++self::$woo_gallery_depth;
+		}
+	}
+
+	/**
+	 * @param string $template WooCommerce template that finished rendering.
+	 * @return void
+	 */
+	public static function leave_woo_gallery_template( string $template ): void {
+		if ( 'single-product/product-image.php' === $template ) {
+			self::$woo_gallery_depth = max( 0, self::$woo_gallery_depth - 1 );
+		}
+	}
+
+	/**
+	 * Identify the actual attachment in WooCommerce's mutable main gallery slot.
+	 *
+	 * @param array<string, mixed> $attributes    WooCommerce image attributes.
+	 * @param int                  $attachment_id Image used in this gallery slot.
+	 * @param mixed                $size          Requested image size.
+	 * @param bool                 $main_image    Whether this is the main image.
+	 * @return array<string, mixed>
+	 */
+	public static function mark_variable_gallery_hero( array $attributes, int $attachment_id, $size, bool $main_image ): array {
+		if ( $main_image && ( $GLOBALS['product'] ?? null ) instanceof \WC_Product_Variable ) {
+			$attributes[ self::WOO_GALLERY_HERO ] = (string) $attachment_id;
+		}
+		return $attributes;
+	}
+
+	/**
+	 * Offer a copy for the hero when WooCommerce replaces the entire variation gallery.
+	 *
+	 * @param mixed $variation WooCommerce variation data.
+	 * @return mixed
+	 */
+	public function wrap_replacement_gallery( $variation ) {
+		if ( is_array( $variation ) && is_string( $variation['gallery_images_html'] ?? null ) ) {
+			$variation['gallery_images_html'] = $this->wrap_images( $variation['gallery_images_html'], 0, true );
+		}
+		return $variation;
 	}
 
 	/**
@@ -89,9 +195,10 @@ final class FrontendImageDelivery {
 	 *
 	 * @param string $html          Rendered HTML.
 	 * @param int    $attachment_id Known attachment ID if available.
+	 * @param bool   $replacement_gallery Only consider the hero of a complete WooCommerce variation gallery.
 	 * @return string
 	 */
-	private function wrap_images( string $html, int $attachment_id ): string {
+	private function wrap_images( string $html, int $attachment_id, bool $replacement_gallery = false ): string {
 		if ( false === stripos( $html, '<img' ) ) {
 			return $html;
 		}
@@ -103,34 +210,76 @@ final class FrontendImageDelivery {
 
 		$uploads = wp_get_upload_dir();
 		$base    = untrailingslashit( $uploads['baseurl'] ?? '' ) . '/';
-		$host    = wp_parse_url( $base, PHP_URL_HOST );
-		if ( ! $host || ! in_array( $host, array( wp_parse_url( home_url(), PHP_URL_HOST ), wp_parse_url( site_url(), PHP_URL_HOST ) ), true ) ) {
+		$url     = wp_parse_url( $base );
+		$host    = $url['host'] ?? '';
+		$scheme  = strtolower( $url['scheme'] ?? '' );
+		if ( '' === $host || ! in_array( $scheme, array( '', 'http', 'https' ), true ) || isset( $url['user'] ) || isset( $url['query'] ) || isset( $url['fragment'] ) ) {
 			return $html;
+		}
+		if ( ! in_array( $host, array( wp_parse_url( home_url(), PHP_URL_HOST ), wp_parse_url( site_url(), PHP_URL_HOST ) ), true ) ) {
+			// Browsers can upgrade a plain img URL behind a TLS proxy and block an HTTP srcset.
+			if ( 'http' === $scheme && ! is_ssl() ) {
+				return $html;
+			}
+			/**
+			 * Allow a configured public uploads URL that serves the same files as the local uploads directory.
+			 *
+			 * @param bool   $allow Whether the configured external uploads URL can serve local copies.
+			 * @param string $base  The configured uploads URL with a trailing slash.
+			 */
+			if ( true !== WpOptionalFilter::apply( 'kilobyte_io_allow_external_upload_base_url', false, $base ) ) {
+				return $html;
+			}
+		}
+		$match_base = self::upload_url_key( $base );
+		// Keep scheme-relative URLs so the browser uses its own scheme behind HTTPS proxies.
+		if ( 'http' === $scheme && is_ssl() ) {
+			$base = 'https:' . $match_base;
 		}
 
 		$attributes = '(?:[^<>"\']++|"[^"]*+"|\'[^\']*+\')*+';
 		$tag_end    = '(?=[\s/>])' . $attributes . '>';
 		$pattern    = '~<!--.*?(?:-->|\z)(*SKIP)(*FAIL)|<(picture|script|style|textarea|template)' . $tag_end .
-			'.*?(?:</\1\s*+>|\z)(*SKIP)(*FAIL)|<img' . $tag_end . '|</?[a-z][a-z0-9:-]*+' . $tag_end . '(*SKIP)(*FAIL)~is';
+			'.*?(?:</\1\s*+>|\z)(*SKIP)(*FAIL)|<(?:img|/?figure|/?ul)' . $tag_end . '|</?[a-z][a-z0-9:-]*+' . $tag_end . '(*SKIP)(*FAIL)~is';
 		if ( ! preg_match_all( $pattern, $html, $matches, PREG_OFFSET_CAPTURE ) ) {
 			return $html;
 		}
 
-		$images  = array();
-		$ids     = array();
-		$site_id = get_current_blog_id();
+		$images        = array();
+		$ids           = array();
+		$site_id       = get_current_blog_id();
+		$cropped_depth = 0;
 		foreach ( $matches[0] as list( $image, $offset ) ) {
 			$tag = new WP_HTML_Tag_Processor( $image );
-			if ( ! $tag->next_tag( 'IMG' ) || null !== $tag->get_attribute( 'data-wp-on--load' ) ) {
+			if ( ! $tag->next_tag( array( 'tag_closers' => 'visit' ) ) ) {
+				continue;
+			}
+			if ( 'IMG' !== $tag->get_tag() ) {
+				if ( $tag->is_tag_closer() ) {
+					$cropped_depth = max( 0, $cropped_depth - 1 );
+				} elseif ( $cropped_depth || ( $tag->has_class( 'wp-block-gallery' ) && $tag->has_class( 'is-cropped' ) ) ) {
+					++$cropped_depth;
+				}
+				continue;
+			}
+			if ( $cropped_depth || null !== $tag->get_attribute( 'data-wp-on--load' )
+				|| null !== $tag->get_attribute( 'data-wp-bind--src' ) || null !== $tag->get_attribute( 'data-wp-bind--srcset' )
+				|| null !== $tag->get_attribute( 'data-wp-bind--sizes' )
+			) {
+				continue;
+			}
+			// A legacy variation can change the hero in place. A replacement gallery owns its new hero.
+			$hero = (int) $tag->get_attribute( self::WOO_GALLERY_HERO );
+			if ( $replacement_gallery ? $hero <= 0 : $hero > 0 ) {
 				continue;
 			}
 
-			$id = $attachment_id;
+			$id = $replacement_gallery ? $hero : $attachment_id;
 			if ( $id <= 0 && preg_match( '/(?:^|\s)wp-image-(\d+)(?:\s|$)/', (string) $tag->get_attribute( 'class' ), $match ) ) {
 				$id = (int) $match[1];
 			}
 			$src = $tag->get_attribute( 'src' );
-			if ( $id <= 0 || ! is_string( $src ) || 0 !== strpos( $src, $base ) ) {
+			if ( $id <= 0 || ! is_string( $src ) || 0 !== strpos( self::upload_url_key( $src ), $match_base ) ) {
 				continue;
 			}
 
@@ -148,13 +297,23 @@ final class FrontendImageDelivery {
 		$cursor  = 0;
 		$updated = '';
 		foreach ( $images as list( $image, $offset, $tag, $id, $src ) ) {
-			$replacement = $this->wrap_image( $image, $tag, $id, $src, $base );
+			$replacement = $this->wrap_image( $image, $tag, $id, $src, $base, $match_base );
 			if ( $replacement !== $image ) {
 				$updated .= substr( $html, $cursor, $offset - $cursor ) . $replacement;
 				$cursor   = $offset + strlen( $image );
 			}
 		}
 		return 0 === $cursor ? $html : $updated . substr( $html, $cursor );
+	}
+
+	/**
+	 * Compare the host and path without the scheme WordPress may have rewritten.
+	 *
+	 * @param string $url Uploads base or attachment URL.
+	 * @return string
+	 */
+	private static function upload_url_key( string $url ): string {
+		return (string) preg_replace( '~^https?:(?=//)~i', '', $url );
 	}
 
 	/**
@@ -165,14 +324,21 @@ final class FrontendImageDelivery {
 	 * @param int                   $attachment_id Attachment ID.
 	 * @param string                $src           Original image URL.
 	 * @param string                $base          Uploads URL ending in a slash.
+	 * @param string                $match_base    Uploads URL without the scheme.
 	 * @return string
 	 */
-	private function wrap_image( string $html, WP_HTML_Tag_Processor $tag, int $attachment_id, string $src, string $base ): string {
+	private function wrap_image( string $html, WP_HTML_Tag_Processor $tag, int $attachment_id, string $src, string $base, string $match_base ): string {
+		$http_copy = 0 === stripos( $base, 'http://' );
+		// An HTTPS page can sit behind a proxy even when WordPress sees HTTP.
+		if ( $http_copy && preg_match( '~^(?:https:)?//~i', $src ) ) {
+			return $html;
+		}
+
 		$key = get_current_blog_id() . ':' . $attachment_id;
 		if ( ! isset( $this->paths[ $key ] ) ) {
 			$record               = $this->attachments->get_record( $attachment_id );
 			$url                  = $record ? wp_get_attachment_url( $attachment_id ) : false;
-			$this->paths[ $key ]  = $record && is_string( $url ) && 0 === strpos( $url, $base )
+			$this->paths[ $key ]  = $record && is_string( $url ) && 0 === strpos( self::upload_url_key( $url ), $match_base )
 				? $this->attachments->delivery_variant_paths( $attachment_id, $record )
 				: array();
 			$this->widths[ $key ] = $record ? $record->variant_widths() : array();
@@ -191,11 +357,14 @@ final class FrontendImageDelivery {
 
 		foreach ( $inputs as $input ) {
 			$parts = preg_split( '/\s+/', trim( $input ), 2 );
-			$url   = $parts[0];
-			if ( 0 !== strpos( $url, $base ) || null === $root ) {
+			if ( $http_copy && preg_match( '~^(?:https:)?//~i', $parts[0] ) ) {
 				return $html;
 			}
-			$relative = rawurldecode( substr( $url, strlen( $base ) ) );
+			$url = self::upload_url_key( $parts[0] );
+			if ( 0 !== strpos( $url, $match_base ) || null === $root ) {
+				return $html;
+			}
+			$relative = rawurldecode( substr( $url, strlen( $match_base ) ) );
 			$path     = $variants[ $relative ] ?? '';
 			if ( '' === $path ) {
 				return $html;

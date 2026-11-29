@@ -1,126 +1,139 @@
-=== Kilobyte Image Optimizer ===
+=== Kilobyte Image Optimizer – Image Compression, WebP & AVIF ===
 Contributors: dunhakdis
-Tags: compress-images, optimize-images, webp, avif
+Tags: image optimizer, image compression, compress images, webp, avif
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.1
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Compress images and serve smaller WebP or AVIF copies. Keep your original Media Library files and links.
+Free image optimizer: compress images to WebP or AVIF and keep your originals. No signup, API key, or monthly quota.
 
 == Description ==
 
-**Smaller WebP and AVIF images. Your originals stay.**
+Kilobyte is a free image optimizer for WordPress. It runs image compression in your browser or on your server, then serves the smaller WebP or AVIF copies while your original Media Library files and links stay in place. Preview the result on one photo, compress images you select or optimize images in bulk, and use Restore to serve the original again.
 
-Kilobyte compresses your WordPress images in your browser or on your server. Visitors receive smaller WebP or AVIF copies where supported, and your original Media Library files and links stay intact.
+**Free image compression with no signup, API key, external service, or monthly quota.** The image optimizer runs in your browser or on your server, and works as an image compressor and an image converter in one plugin.
 
-**No signup, API key, or monthly quota.** Convert JPEG, PNG, BMP, and still GIF images locally. Try the [browser demo](https://kilobyte.gabi.to/) to see how compression changes a photo.
+Try the [WordPress Live Preview](https://wordpress.org/plugins/kilobyte-image-optimizer/?preview=1) or the separate [browser demo](https://kilobyte.gabi.to/).
 
-= Features =
+= Image optimizer features =
 
-* **Visual Preview:** Compare original photos against WebP and AVIF quality and file size side by side before saving, or preview any local image from your computer.
-* **Selective and bulk optimization:** Choose individual Media Library images or process the library in bulk with progress, time estimates, and retries.
-* **Automatic optimization on upload:** Convert new images in your browser or with WordPress background tasks.
-* **Restore in one click:** Use **Restore** or **Restore all** from the native WordPress interface. Animated GIF, WebP, AVIF, and PNG files keep their animation.
-* **WordPress Power Tools:** Resize dimensions, regenerate thumbnails, auto-fill empty alt text, WP-CLI commands, Multisite support, and WordPress 6.9+ [Abilities API](https://developer.wordpress.org/apis/abilities-api/) for AI assistants and MCP.
+* **Preview before saving:** Compare image quality and file size side by side. Save a Media Library copy, or preview a local file and download the result.
+* **WebP converter and AVIF converter:** Convert images to WebP or AVIF from JPEG (JPG), PNG, BMP, and still GIF, or compress images in their original format.
+* **Selective image optimization:** Choose the Media Library images you want to compress.
+* **Bulk image optimizer:** Run bulk image compression across your library with progress, time estimates, skip reasons, and retries.
+* **Automatic image optimization:** Optimize images after WordPress saves an upload, in your browser or through scheduled tasks.
+* **Restore:** Switch one image back to its original or choose **Restore all**.
+* **Native WordPress tools:** Resize images, regenerate thumbnails, and optionally fill empty alt text from filenames. No upgrade banners.
+
+WebP and AVIF support depends on your browser and host. The image optimizer leaves animated images unchanged. Copies use extra disk space.
 
 == Installation ==
 
 1. Install and activate **Kilobyte Image Optimizer**.
 2. Open **Media > Optimization > Preview** and choose a supported photo.
-3. Compare the result, adjust quality if needed, and choose **Optimize now**.
-4. Set **Preference** for bulk and future uploads. Use **Selective optimize** or **Bulk optimize** to process more images.
+3. Compare, then choose **Optimize now**. Use **Restore original** in the Media Library to undo.
+4. Set **Preference**, then use **Selective optimize** or **Bulk optimize** for more images.
 
 == Frequently Asked Questions ==
 
-= Is Kilobyte really free and unlimited? =
+= Is Kilobyte free? Are there any limits? =
 
-Yes. All features are included, with no compression subscription, monthly image allowance, or per-thumbnail quota. Unlimited refers to image count: individual files must be within 24 MiB and 40 megapixels. Your host or browser may impose lower limits.
+All features are free, without image or thumbnail quotas. Files must be within 24 MiB and 40 megapixels. Your host or browser may impose lower limits.
 
-= Where are my images processed? =
+= Which image formats can I optimize? =
 
-Browser compression uses Canvas and a Web Worker when supported. WordPress's image editor handles server compression and thumbnail copies.
+JPEG, PNG, BMP, still GIF, and supported WebP and AVIF files. Animated GIFs, APNGs, animated WebPs, and AVIF sequences stay unchanged. Results explain skipped files.
 
-Local files in **Preview** stay on your device. Media Library images are fetched from your configured media URLs, possibly through a CDN, and optimized copies are saved to WordPress. No external compression service is used.
+AVIF selection may fall back to WebP or the source format. Browser and server support determines the output; your site must also accept and read browser-made copies.
 
 = What does my site need? =
 
-WordPress 6.6+, PHP 7.4+, and a working WordPress image editor (**GD** or **Imagick**) for saving Media Library copies, server compression, and thumbnail regeneration. Browser compression requires no `exec()` and no extra server binaries such as `gifsicle`, `jpegtran`, or `optipng`. The optional **EXIF** extension helps read camera metadata.
+WordPress 6.6+, PHP 7.4+, and GD or Imagick supporting your formats, even for browser-made copies. No extra compression binaries or `exec()` are required.
 
-Check **Tools > Site Health > Info > Media Handling** for your editor and supported formats.
+Check **Tools > Site Health > Info > Media Handling** for format support.
 
-= Which images can I optimize? =
+= Where does image compression happen? =
 
-JPEG, PNG, BMP, still GIF, and supported WebP and AVIF files. Animated GIFs, APNGs, animated WebPs, and AVIF sequences stay unchanged. Unsupported, unreadable, or oversized files may be skipped; results explain why.
+In browser Canvas and a Web Worker when supported, or in WordPress's server image editor. Thumbnail copies use the server editor.
 
-= What if AVIF is not supported? =
+Local Preview files stay on your device. Library images are fetched from your media URLs, possibly through a CDN, and copies are saved to WordPress.
 
-Kilobyte can fall back to WebP or use your site's image editor, which may retain the source format. Selecting AVIF does not guarantee AVIF output; support depends on your browser, host, and site settings.
+= Can I check quality before optimizing? =
 
-= Will compression affect image quality? =
+Yes. Compression can change quality; compare it in **Preview**. By default, copies no smaller than the source are skipped.
 
-It can. Compare the result in **Preview**; savings vary by image, format, quality, and dimensions. Preview settings apply to that image, while **Preference** controls bulk and future uploads.
+Preview settings affect that image; **Preference** controls bulk and future uploads. **Optimize with site settings** may produce a different format or quality if the preview cannot be saved.
 
-If WordPress cannot save the preview, **Optimize with site settings** may produce a different format or quality.
+= Will every image on my site use an optimized copy? =
 
-= Will my original files or image links change? =
+No. Supported output uses `<picture>` with original fallback. Existing `<picture>` markup, CSS backgrounds, and unsupported widgets stay unchanged. Responsive images retain originals if any size lacks a suitable copy.
 
-Original files and URLs stay in place. Supported post, attachment, and featured images use copies through `<picture>`, with original fallback.
+Supported WordPress Image and uncropped Gallery blocks can use copies. Cropped galleries and native lightbox images retain their originals.
 
-Existing `<picture>` markup, CSS backgrounds, changed CDN URLs, and unsupported output are left alone. Responsive images keep their original output if suitable copies are unavailable. Copies use additional disk space.
+Classic WooCommerce variation galleries keep the original main image when it changes in place. Supported output replacing the whole gallery can use copies.
 
-= What do the savings numbers mean? =
+= How much does Kilobyte reduce image file size? =
 
-They compare original main image files with optimized copies, excluding thumbnails. This estimates potential transfer savings; it does not measure freed disk space or page speed.
+It depends on the photo, the format, and the quality you choose; check one image in **Preview**. The savings numbers compare main images with their copies, excluding thumbnails. This estimates transfer savings, not freed disk space or measured page speed.
+
+= Can I close the tab during bulk optimization? =
+
+Keep the tab open. Continue stopped runs or retry failures later. Background upload jobs use WordPress scheduling. For overdue uploads, use **Optimize now** or ask your host to check scheduling.
 
 = Does Kilobyte work with a CDN or offloaded media? =
 
-Uploads must be available locally. Changed CDN or offload URLs keep their existing output. Browser jobs can use server fallback when the file remains on your site.
+A cache can serve originals and copies at separate site URLs. Other uploads hostnames need developer opt-in and must mirror local files, including copies. Remote-only media and independent URL rewrites keep their existing output.
 
-= Do I need to keep the browser tab open? =
+External HTTP uploads URLs stay unchanged if WordPress does not detect HTTPS. HTTPS and scheme-relative URLs can serve copies behind a TLS proxy.
 
-Yes, for browser bulk jobs. Stopped runs can be continued and failed images retried. Background upload optimization relies on WordPress scheduled tasks.
+= How does Restore work with cached pages? =
 
-For a queued upload, choose **Optimize now** in the Media Library. Ask your host to check scheduled tasks if jobs remain overdue.
+Restore switches new page output to verified originals. Retired copies remain for at least 24 hours. Clear widget, page, and CDN caches, or extend retention beyond their full lifetime, including stale serving windows.
 
-= How does restore work with cached pages? =
-
-Restore switches new page output to verified originals. Retired copies remain for at least 24 hours; clear affected pages if your cache retains them longer.
-
-Single-site cleanup removes eligible copies in background batches after file checks pass. Inconclusive checks leave copies in place. Automatic retirement cleanup is disabled on multisite. Legacy original backups are preserved; after archiving them, `wp kilobyte purge-backups` clears their old records.
+Scheduled cleanup removes eligible copies after file checks pass. Inconclusive checks preserve them. Automatic retirement cleanup is disabled on multisite.
 
 = What happens when I uninstall Kilobyte? =
 
-New pages use original Media Library files. Generated copies and recovery records stay in place for cached pages. Uninstall clears preferences and scheduled work on single sites and small networks. Large networks clean up only the current site during uninstall, and other network cleanups may end early to avoid a request timeout.
+New page output uses originals. Copies and recovery records remain for caches. Preferences and scheduled work are removed within a time limit; large networks are not traversed.
 
-For cleanup on a single-site install, use **Restore all** and keep Kilobyte active while scheduled tasks remove eligible copies. Pending cleanup resumes after reinstalling and verifying file references. Very large libraries may defer cleanup and recheck daily.
+For single-site cleanup, use **Restore all** and keep Kilobyte active. Pending cleanup can resume after reinstalling and checking references. Large libraries may defer cleanup. Legacy backups are preserved.
 
-= Can I connect an AI assistant or MCP server? =
+= Can I use WP-CLI or connect an AI assistant? =
 
-Yes. On WordPress 6.9+, connect your assistant through the official [WordPress MCP Adapter](https://wordpress.org/plugins/mcp-adapter/), [Uncanny Automator MCP](https://wordpress.org/plugins/uncanny-automator/), or any integration that supports the [WordPress Abilities API](https://developer.wordpress.org/apis/abilities-api/).
+WP-CLI includes `wp kilobyte optimize` (100 images by default; change with `--limit`), `wp kilobyte restore`, and `wp kilobyte stats`.
 
-Your assistant can check savings, find queued images, read or update preferences, optimize or restore individual images, and regenerate thumbnails—for example: *"Show me my image optimization stats"* or *"Optimize this image and show me the result."* Kilobyte runs compression on your WordPress server and checks the connected user's permissions. AI and MCP services may have separate accounts or usage limits.
+On WordPress 6.9+, seven [WordPress Abilities](https://developer.wordpress.org/apis/abilities-api/) expose stats, queues, settings, optimization, Restore, and thumbnail regeneration.
 
-= What developer tools (WP-CLI, Abilities, hooks, source) are included? =
+AI assistants need a compatible integration. Operations check permissions and run on your server. External services may have accounts or limits.
 
-Source code and issue tracking live on [GitHub](https://github.com/JosephGabito/kilobyte-image-optimizer).
+= Where are the source and developer settings? =
 
-* **WP-CLI:** `wp kilobyte optimize` defaults to 100 images per run (`--limit` to change), plus `wp kilobyte restore`, `wp kilobyte stats` (`--reconcile` optional), and `wp kilobyte purge-backups`.
-* **WordPress Abilities:** `kilobyte/get-stats`, `kilobyte/get-queue`, `kilobyte/get-settings`, `kilobyte/update-settings`, `kilobyte/optimize-image`, `kilobyte/restore-image`, and `kilobyte/regenerate-thumbnails`. Abilities define JSON schemas and permission checks and operate on one attachment at a time.
-* **Hooks:** `kilobyte_io_settings`, `kilobyte_io_should_optimize`, `kilobyte_io_after_optimize`, `kilobyte_io_variant_filename`, and `kilobyte_io_variant_changed` (passes the attachment ID for cache integrations).
-* **Build from source:** Build the JavaScript and TypeScript in `src-js/` with Node.js 24.15+ (24.x). Run `npm ci` and `npm run build` in the plugin directory; compiled scripts and dependency manifests are written to `build/`.
+Source: [GitHub](https://github.com/JosephGabito/kilobyte-image-optimizer). Build `src-js/` with Node.js 24.15+ (24.x), `npm ci`, and `npm run build`. Output: `build/`.
+
+`kilobyte_io_variant_changed` passes the attachment ID for cache integrations.
+
+`kilobyte_io_allow_external_upload_base_url` receives `false` and the uploads base URL. Return `true` only for the exact base mirroring local files and copies.
+
+`kilobyte_io_retired_variant_retention` receives seconds and attachment ID, with a 24-hour minimum. It applies when copies are retired.
 
 == Screenshots ==
 
-1. Preview: compare your original and optimized image, check file sizes, and choose Optimize now.
-2. Selective optimize: choose the Media Library photos you want to process.
-3. Bulk optimize: progress, results, estimated transfer savings, copyable summary, thumbnails, and Restore all.
-4. Preference: format, quality, dimensions, filename-based alt text, and decoding hints.
-5. Attachment details: original file, optimization savings, and Restore original.
+1. Preview: compare quality and file size before saving.
+2. Selective optimize: choose Media Library photos.
+3. Bulk optimize: progress, estimated transfer savings, and Restore all.
+4. Preference: format, quality, dimensions, alt text, and decoding hints.
+5. Attachment details: original file, savings, and Restore original.
 
 == Changelog ==
+
+= 1.2.0 =
+
+* Fixed image switching in classic WooCommerce variation galleries, including theme overrides. Improved compatibility with cropped WordPress galleries and the native lightbox.
+* Added opt-in support for CDN hostnames that mirror local uploads. Preserved original images when an HTTP mirror could cause a broken thumbnail behind a TLS proxy.
+* Added a filter to keep retired optimized copies available for longer when pages are cached.
 
 = 1.1.1 =
 

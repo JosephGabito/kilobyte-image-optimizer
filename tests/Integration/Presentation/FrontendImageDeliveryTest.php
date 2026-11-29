@@ -158,6 +158,15 @@ final class FrontendImageDeliveryTest extends TestCase {
 		$this->assertSame( $img, $this->deliver( $img ) );
 	}
 
+	public function test_sources_managed_by_the_wordpress_interactivity_api_are_left_alone(): void {
+		$id  = $this->optimized_jpeg();
+		$img = '<img src="' . wp_get_attachment_url( $id ) . '" class="wp-image-' . $id . '"';
+		foreach ( array( 'src', 'srcset', 'sizes' ) as $attribute ) {
+			$bound = $img . ' data-wp-bind--' . $attribute . '="state.image">';
+			$this->assertSame( $bound, $this->deliver( $bound ) );
+		}
+	}
+
 	public function test_an_image_hosted_on_another_site_is_left_alone(): void {
 		$id  = $this->optimized_jpeg();
 		$img = '<img src="https://other.example.net/wp-content/uploads/photo.jpg" class="wp-image-' . $id . '">';
@@ -165,11 +174,301 @@ final class FrontendImageDeliveryTest extends TestCase {
 		$this->assertSame( $img, $this->deliver( $img ) );
 	}
 
+	public function test_woocommerce_can_change_the_main_variable_product_image_without_a_stale_picture_source(): void {
+		$id          = $this->optimized_jpeg();
+		$selected    = $this->optimized_jpeg();
+		$url         = wp_get_attachment_url( $id );
+		$card        = '<img src="' . $url . '" class="wp-image-' . $id . ' wp-post-image">';
+		$slide       = '<img src="' . $url . '" class="wp-image-' . $id . '" data-large_image="' . $url . '">';
+		$had_product = array_key_exists( 'product', $GLOBALS );
+		$old_product = $GLOBALS['product'] ?? null;
+		if ( ! class_exists( 'WC_Product_Variable', false ) ) {
+			class_alias( get_class( new class() {} ), 'WC_Product_Variable' );
+		}
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Simulate WooCommerce's gallery context.
+		$GLOBALS['product'] = new \WC_Product_Variable();
+		try {
+			$this->page_view();
+			$attributes = apply_filters( 'woocommerce_gallery_image_html_attachment_image_params', array( 'class' => 'wp-post-image' ), $id, 'full', true );
+			$main       = wp_get_attachment_image( $id, 'full', false, $attributes );
+			$this->assertStringNotContainsString( '<picture>', $main );
+			$this->assertSame( $main, $this->deliver( $main ) );
+			$this->assertStringContainsString( '<picture>', wp_get_attachment_image( $id, 'full', false, array( 'class' => 'wp-post-image' ) ) );
+			$this->assertStringContainsString( '<picture>', $this->deliver( $card ) );
+
+			do_action( 'woocommerce_before_template_part', 'single-product/product-image.php' );
+			try {
+				$override    = wp_get_attachment_image( $id, 'full', false, array( 'class' => 'wp-post-image' ) );
+				$other_image = wp_get_attachment_image( $selected, 'full' );
+			} finally {
+				do_action( 'woocommerce_after_template_part', 'single-product/product-image.php' );
+			}
+			$this->assertStringNotContainsString( '<picture>', $override );
+			$this->assertSame( $override, $this->deliver( $override ) );
+			$this->assertStringContainsString( '<picture>', $other_image );
+			$this->assertStringContainsString( '<picture>', wp_get_attachment_image( $id, 'full', false, array( 'class' => 'wp-post-image' ) ) );
+			$this->assertStringContainsString( $override . '</picture>', apply_filters( 'woocommerce_available_variation', array( 'gallery_images_html' => $override ) )['gallery_images_html'] );
+
+			$gallery     = '<div class="woocommerce-product-gallery images">' . $main . $slide . '</div>';
+			$variation   = array(
+				'image_id'            => $selected,
+				'gallery_images_html' => $gallery,
+			);
+			$replacement = apply_filters( 'woocommerce_available_variation', $variation );
+			$this->assertSame( 1, substr_count( $replacement['gallery_images_html'], '<picture>' ) );
+			$this->assertStringContainsString( $main . '</picture>' . $slide, $replacement['gallery_images_html'] );
+			$variation['gallery_images_html'] = '';
+			$this->assertSame( $variation, apply_filters( 'woocommerce_available_variation', $variation ) );
+			$this->assertStringContainsString( '<picture>', $this->deliver( $slide ) );
+		} finally {
+			if ( $had_product ) {
+				// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Restore WooCommerce's context.
+				$GLOBALS['product'] = $old_product;
+			} else {
+				unset( $GLOBALS['product'] );
+			}
+		}
+		$this->assertStringContainsString( '<picture>', $this->deliver( $card ) );
+	}
+
+	public function test_a_trusted_uploads_host_can_serve_the_same_local_variants(): void {
+		$id                         = $this->optimized_jpeg();
+		$original                   = wp_get_attachment_url( $id );
+		$base                       = 'https://media.example.net';
+		$rewrite                    = static function ( array $uploads ) use ( $base ): array {
+			$uploads['baseurl'] = $base . wp_parse_url( $uploads['baseurl'], PHP_URL_PATH );
+			$uploads['url']     = $uploads['baseurl'] . $uploads['subdir'];
+			return $uploads;
+		};
+		$this->upload_dir_filters[] = $rewrite;
+		add_filter( 'upload_dir', $rewrite );
+		$cdn_img = '<img src="' . wp_get_attachment_url( $id ) . '" class="wp-image-' . $id . '">';
+		$this->assertSame( $cdn_img, $this->deliver( $cdn_img ) );
+
+		$allow = static fn ( bool $same_host, string $url ): bool => 'media.example.net' === wp_parse_url( $url, PHP_URL_HOST );
+		add_filter( 'kilobyte_io_allow_external_upload_base_url', $allow, 10, 2 );
+		try {
+			$this->assertStringContainsString( '<picture><source type="image/webp" srcset="' . $base . '/', $this->deliver( $cdn_img ) );
+			$unmapped = '<img src="' . $original . '" class="wp-image-' . $id . '">';
+			$this->assertSame( $unmapped, $this->deliver( $unmapped ) );
+		} finally {
+			remove_filter( 'kilobyte_io_allow_external_upload_base_url', $allow, 10 );
+		}
+	}
+
 	public function test_an_image_without_an_attachment_id_is_left_alone(): void {
 		$id  = $this->optimized_jpeg();
 		$img = '<img src="' . wp_get_attachment_url( $id ) . '" class="photo">';
 
 		$this->assertSame( $img, $this->deliver( $img ) );
+	}
+
+	public function test_a_mirrored_gallery_retains_the_lightbox_and_its_image_as_siblings(): void {
+		if ( ! function_exists( 'block_core_gallery_render_dynamic_image' ) ) {
+			$this->markTestSkipped( 'Dynamic Gallery requires WordPress 7.0 or newer.' );
+		}
+		$post = self::factory()->post->create();
+		$id   = $this->upload( Images::jpeg( 1280, 560 ), $post );
+		$this->assertRestOk( $this->optimize_on_server( $id ) );
+		$this->go_to( get_permalink( $post ) );
+		the_post();
+		$this->use_mirrored_uploads( 'https://media.example.net/uploads' );
+		$allow = static fn ( bool $allowed, string $base ): bool => 'https://media.example.net/uploads/' === $base;
+		add_filter( 'kilobyte_io_allow_external_upload_base_url', $allow, 10, 2 );
+		try {
+			$gallery = '<!-- wp:gallery {"dynamicContent":{"source":"core/attached-media","args":{"orderBy":"title","order":"desc"}},"sizeSlug":"full","linkTo":"%s","imageCrop":%s} /-->';
+			$html    = $this->render( sprintf( $gallery, 'lightbox', 'false' ) );
+			$this->assertStringContainsString( 'https://media.example.net/uploads/', $html );
+			$this->assertStringContainsString( 'class="lightbox-trigger"', $html );
+			$this->assertStringNotContainsString( '<picture>', $html );
+			$this->assertStringNotContainsString( '<picture>', $this->render( sprintf( $gallery, 'none', 'true' ) ) );
+			$this->page_view();
+			$this->assertStringContainsString( '<picture>', do_blocks( sprintf( $gallery, 'none', 'false' ) ), 'A template Gallery must be optimized without the_content.' );
+		} finally {
+			remove_filter( 'kilobyte_io_allow_external_upload_base_url', $allow, 10 );
+		}
+	}
+
+	public function test_a_saved_cropped_gallery_keeps_its_image_and_caption_markup(): void {
+		$id      = $this->optimized_jpeg();
+		$img     = '<img class="wp-image-' . $id . '" src="' . wp_get_attachment_url( $id ) . '">';
+		$gallery = '<figure class="wp-block-gallery has-nested-images is-cropped"><figure class="wp-block-image">' . $img . '<figcaption>Photo</figcaption></figure></figure>';
+		$this->assertSame( $gallery, $this->deliver( $gallery ) );
+		$this->assertStringStartsWith( $gallery . '<picture>', $this->deliver( $gallery . $img ) );
+	}
+
+	public function test_gallery_decoration_preserves_the_two_argument_api_and_nullable_callback(): void {
+		$this->page_view();
+		$render = static fn ( array $attributes, string $content ): string => $content . ( $attributes['test'] ?? '' );
+		$block  = new \WP_Block_Type( 'core/gallery', array( 'render_callback' => $render ) );
+		$this->assertSame( 'gallery body', $block->render( array( 'test' => ' body' ), 'gallery' ) );
+		$block = new \WP_Block_Type( 'core/gallery', array( 'render_callback' => static fn () => null ) );
+		$this->assertSame( '', $block->render() );
+		$this->assertNull( call_user_func( $block->render_callback, array(), '', new \WP_Block( array( 'blockName' => 'core/gallery' ) ) ) );
+	}
+
+	/**
+	 * @dataProvider mirrored_upload_bases
+	 * @param string $base Configured uploads base.
+	 * @param bool   $ssl  Whether WordPress sees HTTPS.
+	 * @param string $output Expected base URL of the WebP source.
+	 */
+	public function test_mirrored_sources_match_after_wordpress_upgrades_the_attachment_url( string $base, bool $ssl, string $output ): void {
+		$id = $this->optimized_jpeg();
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Preserve the original test environment.
+		$old_https        = $_SERVER['HTTPS'] ?? null;
+		$_SERVER['HTTPS'] = $ssl ? 'on' : 'off';
+		$this->use_mirrored_uploads( $base );
+		$allow = static fn ( bool $allowed, string $incoming ): bool => $base . '/' === $incoming;
+		add_filter( 'kilobyte_io_allow_external_upload_base_url', $allow, 10, 2 );
+		try {
+			$this->page_view();
+			foreach ( array( 'thumbnail', 'full' ) as $size ) {
+				$this->assertStringContainsString( '<picture><source type="image/webp" srcset="' . $output . '/', wp_get_attachment_image( $id, $size ) );
+			}
+			$unmapped = '<img src="https://media.example.net/uploads-other/photo.jpg" class="wp-image-' . $id . '">';
+			$this->assertSame( $unmapped, $this->deliver( $unmapped ) );
+		} finally {
+			remove_filter( 'kilobyte_io_allow_external_upload_base_url', $allow, 10 );
+			if ( null === $old_https ) {
+				unset( $_SERVER['HTTPS'] );
+			} else {
+				$_SERVER['HTTPS'] = $old_https;
+			}
+		}
+	}
+
+	/** @return array<string, array{string,bool,string}> */
+	public function mirrored_upload_bases(): array {
+		return array(
+			'protocol relative'         => array( '//media.example.net/uploads', true, '//media.example.net/uploads' ),
+			'TLS terminated by a proxy' => array( '//media.example.net/uploads', false, '//media.example.net/uploads' ),
+			'http upgraded by Core'     => array( 'http://media.example.net/uploads', true, 'https://media.example.net/uploads' ),
+		);
+	}
+
+	public function test_an_explicit_http_mirror_keeps_originals_when_wordpress_does_not_see_tls(): void {
+		$id   = $this->optimized_jpeg();
+		$base = 'http://media.example.net/uploads';
+		$this->use_mirrored_uploads( $base );
+		$allow = static fn ( bool $allowed, string $incoming ): bool => $base . '/' === $incoming;
+		add_filter( 'kilobyte_io_allow_external_upload_base_url', $allow, 10, 2 );
+		try {
+			$this->assertFalse( is_ssl() );
+			$this->page_view();
+			foreach ( array( 'thumbnail', 'full' ) as $size ) {
+				$html = wp_get_attachment_image( $id, $size );
+				$this->assertStringContainsString( 'src="' . $base . '/', $html );
+				$this->assertStringNotContainsString( '<picture>', $html );
+			}
+			$src    = (string) wp_get_attachment_image_url( $id, 'full' );
+			$class  = ' class="wp-image-' . $id . '"';
+			$https  = set_url_scheme( $src, 'https' );
+			$images = array(
+				'<img src="' . $https . '"' . $class . '>',
+				'<img src="' . $src . '" srcset="' . $https . ' 640w"' . $class . '>',
+				'<img src="' . substr( $src, 5 ) . '"' . $class . '>',
+			);
+			foreach ( $images as $img ) {
+				$this->assertSame( $img, $this->deliver( $img ) );
+			}
+		} finally {
+			remove_filter( 'kilobyte_io_allow_external_upload_base_url', $allow, 10 );
+		}
+	}
+
+	public function test_a_broken_cdn_approval_callback_leaves_the_page_and_hook_stack_intact(): void {
+		$id = $this->optimized_jpeg();
+		$this->use_mirrored_uploads( 'https://media.example.net/uploads' );
+		$hook     = 'kilobyte_io_allow_external_upload_base_url';
+		$boom     = static function (): bool {
+			throw new \RuntimeException( 'CDN integration failed.' );
+		};
+		$priority = null;
+		$approve  = static function () use ( $hook, &$priority ): bool {
+			$priority = $GLOBALS['wp_filter'][ $hook ]->current_priority();
+			return true;
+		};
+		add_filter( $hook, $boom );
+		add_filter( $hook, $approve, 15 );
+		$previous = $GLOBALS['wp_current_filter'];
+		try {
+			$img = '<img src="' . wp_get_attachment_url( $id ) . '" class="wp-image-' . $id . '">';
+			$this->assertSame( $img, $this->deliver( $img ) );
+			$this->assertSame( $previous, $GLOBALS['wp_current_filter'] );
+			$this->assertFalse( $GLOBALS['wp_filter'][ $hook ]->current_priority() );
+			remove_filter( $hook, $boom );
+			$this->assertStringContainsString( '<picture>', $this->deliver( $img ) );
+			$this->assertSame( 15, $priority );
+		} finally {
+			// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restore the test environment even if the assertion fails.
+			$GLOBALS['wp_current_filter'] = $previous;
+			remove_filter( $hook, $boom );
+			remove_filter( $hook, $approve, 15 );
+		}
+	}
+
+	/**
+	 * @dataProvider interrupted_nested_callbacks
+	 * @param bool $self_removal Whether the callback removes itself before failing.
+	 * @param int  $next_priority Priority reported by the remaining callback on retry.
+	 */
+	public function test_a_nested_filter_failure_leaves_both_dispatchers_ready_for_the_next_call( bool $self_removal, int $next_priority ): void {
+		$id = $this->optimized_jpeg();
+		$this->use_mirrored_uploads( 'https://media.example.net/uploads' );
+		$outer    = 'kilobyte_io_allow_external_upload_base_url';
+		$inner    = 'kilobyte_io_nested_mirror_test';
+		$allow    = static fn (): bool => apply_filters( $inner, false );
+		$boom     = null;
+		$boom     = static function () use ( $inner, $self_removal, &$boom ): void {
+			if ( $self_removal ) {
+				remove_filter( $inner, $boom );
+			}
+			throw new \RuntimeException( 'Nested integration failed.' );
+		};
+		$priority = null;
+		$approve  = static function () use ( $inner, &$priority ): bool {
+			$priority = $GLOBALS['wp_filter'][ $inner ]->current_priority();
+			return true;
+		};
+		add_filter( $outer, $allow );
+		add_filter( $inner, $boom );
+		add_filter( $inner, $approve, $next_priority );
+		try {
+			$img = '<img src="' . wp_get_attachment_url( $id ) . '" class="wp-image-' . $id . '">';
+			$this->assertSame( $img, $this->deliver( $img ) );
+			$this->assertFalse( doing_filter( $inner ) );
+			$this->assertFalse( $GLOBALS['wp_filter'][ $inner ]->current_priority() );
+			if ( ! $self_removal ) {
+				remove_filter( $inner, $boom );
+			} else {
+				$this->assertFalse( has_filter( $inner, $boom ) );
+			}
+			$this->assertStringContainsString( '<picture>', $this->deliver( $img ) );
+			$this->assertSame( $next_priority, $priority );
+		} finally {
+			remove_filter( $outer, $allow );
+			remove_filter( $inner, $boom );
+			remove_filter( $inner, $approve, $next_priority );
+		}
+	}
+
+	/** @return array<string, array{bool,int}> */
+	public function interrupted_nested_callbacks(): array {
+		return array(
+			'throwing callback remains registered' => array( false, 15 ),
+			'throwing callback removes itself'     => array( true, 5 ),
+		);
+	}
+
+	private function use_mirrored_uploads( string $base ): void {
+		$rewrite                    = static function ( array $uploads ) use ( $base ): array {
+			$uploads['baseurl'] = $base;
+			$uploads['url']     = $base . $uploads['subdir'];
+			return $uploads;
+		};
+		$this->upload_dir_filters[] = $rewrite;
+		add_filter( 'upload_dir', $rewrite );
 	}
 
 	public function test_an_attachment_whose_address_points_away_from_uploads_is_left_alone(): void {
@@ -190,7 +489,7 @@ final class FrontendImageDeliveryTest extends TestCase {
 
 	public function test_custom_theme_markup_primes_attachment_metadata_in_one_read(): void {
 		global $wpdb;
-		$ids = array( $this->optimized_jpeg(), $this->upload( Images::jpeg() ), $this->upload( Images::jpeg() ) );
+		$ids  = array( $this->optimized_jpeg(), $this->upload( Images::jpeg() ), $this->upload( Images::jpeg() ) );
 		$html = '';
 		foreach ( $ids as $id ) {
 			$html .= '<IMG src="' . wp_get_attachment_url( $id ) . '" class="wp-image-' . $id . '">';
@@ -213,14 +512,14 @@ final class FrontendImageDeliveryTest extends TestCase {
 	}
 
 	public function test_a_picture_like_custom_element_does_not_hide_its_photo(): void {
-		$id = $this->optimized_jpeg();
+		$id    = $this->optimized_jpeg();
 		$image = '<img src="' . wp_get_attachment_url( $id ) . '" class="wp-image-' . $id . '">';
 
 		$this->assertCount( 1, $this->offered( $this->deliver( '<picture-frame>' . $image . '</picture-frame>' ) ) );
 	}
 
 	public function test_an_image_inside_an_unclosed_template_is_left_alone(): void {
-		$id = $this->optimized_jpeg();
+		$id   = $this->optimized_jpeg();
 		$html = '<template><img src="' . wp_get_attachment_url( $id ) . '" class="wp-image-' . $id . '">';
 
 		$this->assertSame( $html, $this->deliver( $html ) );
@@ -564,7 +863,7 @@ final class FrontendImageDeliveryTest extends TestCase {
 	 */
 	private function remove_delivery_hooks(): void {
 		global $wp_filter;
-		foreach ( array( 'the_content', 'wp_get_attachment_image', 'post_thumbnail_html' ) as $hook ) {
+		foreach ( array( 'the_content', 'wp_get_attachment_image', 'post_thumbnail_html', 'woocommerce_available_variation' ) as $hook ) {
 			foreach ( $wp_filter[ $hook ]->callbacks ?? array() as $priority => $callbacks ) {
 				foreach ( $callbacks as $callback ) {
 					if ( is_array( $callback['function'] ) && $callback['function'][0] instanceof FrontendImageDelivery ) {

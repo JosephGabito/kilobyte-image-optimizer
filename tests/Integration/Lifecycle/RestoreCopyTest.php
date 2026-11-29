@@ -11,6 +11,7 @@ namespace Kilobyte\ImageOptimizer\Tests\Integration\Lifecycle;
 
 use Kilobyte\ImageOptimizer\Infrastructure\WordPress\WpVariantRetirement;
 use Kilobyte\ImageOptimizer\Tests\Support\Images;
+use Kilobyte\ImageOptimizer\Tests\Support\InfrastructureRuntime;
 
 require_once __DIR__ . '/LifecycleTestCase.php';
 
@@ -262,6 +263,59 @@ final class RestoreCopyTest extends LifecycleTestCase {
 		$this->run_cleanup_cron();
 		$this->assertFilesExist( $copies );
 		$this->assertFalse( metadata_exists( 'post', $id, self::RETIRED_META ) );
+	}
+
+	/**
+	 * @dataProvider retry_deadlines
+	 * @param bool $expired Whether the first cleanup deadline has passed.
+	 */
+	public function test_a_restore_retry_keeps_a_safe_deadline_even_if_the_retention_filter_throws( bool $expired ): void {
+		$this->skip_on_multisite();
+		$id     = $this->optimized_jpeg();
+		$copies = $this->copies_on_disk( $id );
+		$hook = 'kilobyte_io_retired_variant_retention';
+		$retain = static fn (): int => 3 * DAY_IN_SECONDS;
+		add_filter( $hook, $retain );
+		$this->fail_to_clear_the_record_once( $id );
+		remove_filter( $hook, $retain );
+		if ( $expired ) {
+			$this->make_retired_copies_due( $id );
+		}
+		$boom = static function (): int {
+			throw new \RuntimeException( 'Retention integration failed.' );
+		};
+		$active = null;
+		$observe = static function () use ( $hook, &$active ): void {
+			$active = doing_filter( $hook );
+		};
+		add_filter( $hook, $boom );
+		add_action( 'kilobyte_io_variant_changed', $observe );
+		$previous = $GLOBALS['wp_current_filter'];
+		try {
+			$result = $this->assertRestOk( $this->restore( $id ) );
+			$this->run_cleanup_cron();
+			$this->assertFilesExist( $copies );
+			$this->assertFalse( $result['copy_retained'] );
+			$this->assertFalse( $active );
+			$this->assertSame( $previous, $GLOBALS['wp_current_filter'] );
+			InfrastructureRuntime::$wall_offset = 25 * HOUR_IN_SECONDS;
+			$this->run_cleanup_cron();
+			if ( $expired ) {
+				$this->assertFilesGone( $copies );
+			} else {
+				$this->assertFilesExist( $copies );
+			}
+		} finally {
+			InfrastructureRuntime::$wall_offset = 0;
+			$GLOBALS['wp_current_filter'] = $previous;
+			remove_filter( $hook, $boom );
+			remove_action( 'kilobyte_io_variant_changed', $observe );
+		}
+	}
+
+	/** @return array<string, array{bool}> */
+	public function retry_deadlines(): array {
+		return array( 'expired deadline' => array( true ), 'longer current deadline' => array( false ) );
 	}
 
 	public function test_a_restore_fails_when_the_cleanup_list_cannot_be_updated_for_a_replaced_original(): void {
